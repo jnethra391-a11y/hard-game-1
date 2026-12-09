@@ -322,12 +322,67 @@ button:disabled {
   display: block;
   width: 100%;
   height: 100%;
-  cursor: grab;
+  cursor: crosshair;
 }
 
-#gameCanvas:active {
+#gameCanvas.panning {
   cursor: grabbing;
 }
+
+.rig-dpad {
+  position: absolute;
+  bottom: 2.75rem;
+  right: 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(3, 32px);
+  grid-template-rows: repeat(3, 32px);
+  gap: 3px;
+  padding: 6px;
+  background: rgba(9, 14, 22, 0.86);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  z-index: 6;
+}
+
+.dpad-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  background: #152130;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 6px;
+  color: #e2e8f0;
+}
+
+.dpad-btn:hover {
+  border-color: var(--accent-amber);
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+}
+
+.dpad-btn:active {
+  transform: scale(0.94);
+}
+
+.dpad-up { grid-column: 2; grid-row: 1; }
+.dpad-left { grid-column: 1; grid-row: 2; }
+.dpad-center {
+  grid-column: 2;
+  grid-row: 2;
+  width: 12px;
+  height: 12px;
+  margin: auto;
+  border-radius: 50%;
+  background: var(--accent-amber);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
+}
+.dpad-right { grid-column: 3; grid-row: 2; }
+.dpad-down { grid-column: 2; grid-row: 3; }
 
 .viewport-badge {
   position: absolute;

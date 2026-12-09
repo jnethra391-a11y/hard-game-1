@@ -1715,6 +1715,408 @@
         p.radius += 5.5 * dt;
       }
     }
+
+    spawnRigPuff(wx, wy, vx = 0, vy = -12, burst = false) {
+      if (this.particles.length >= ENGINE_CONFIG.maxParticles) return;
+      const count = burst ? 4 : 1;
+      for (let i = 0; i < count; i++) {
+        this.particles.push({
+          x: wx + (Math.random() - 0.5) * 10,
+          y: wy + (Math.random() - 0.5) * 10,
+          vx: vx + (Math.random() - 0.5) * (burst ? 26 : 10),
+          vy: vy + (Math.random() - 0.5) * (burst ? 18 : 8),
+          radius: burst ? 4.5 + Math.random() * 4 : 3.2 + Math.random() * 3,
+          life: 0,
+          maxLife: burst ? 0.65 : 0.55,
+          color: burst ? "253, 230, 138" : "241, 245, 249",
+          alphaMax: burst ? 0.55 : 0.38,
+        });
+      }
+    }
+  }
+
+  /* =========================================================================
+   * 6B. Controllable Vent-Steam Planimeter Rig & Boundary Wheel
+   * ========================================================================= */
+  const CARDINAL_DIRS = Object.freeze({
+    UP: { name: "UP", dc: 0, dr: -1, angle: -Math.PI / 2 },
+    RIGHT: { name: "RIGHT", dc: 1, dr: 0, angle: 0 },
+    DOWN: { name: "DOWN", dc: 0, dr: 1, angle: Math.PI / 2 },
+    LEFT: { name: "LEFT", dc: -1, dr: 0, angle: Math.PI },
+  });
+
+  const RIG_BLOCKED_STATES = Object.freeze([
+    CELL_STATES.GEYSER_ZONE,
+    CELL_STATES.STEAM_BLOCKED,
+  ]);
+
+  class PlanimeterRigController {
+    constructor(audio, steam) {
+      this.audio = audio;
+      this.steam = steam;
+      this.stepDuration = 0.155; // seconds per grid cell
+      this.reset(0, 0);
+    }
+
+    reset(startCol = 0, startRow = 0) {
+      this.col = startCol;
+      this.row = startRow;
+      this.fromCol = startCol;
+      this.fromRow = startRow;
+      this.toCol = startCol;
+      this.toRow = startRow;
+      this.isMoving = false;
+      this.moveProgress = 0;
+      this.dir = CARDINAL_DIRS.RIGHT;
+      this.lastMoveDirName = null;
+      this.wheelAngle = 0;
+      this.heldDir = null;
+      this.queuedDirs = [];
+      this.activePath = []; // [{ col, row, isTurn }]
+      this.wheelTracks = []; // [{ x1, y1, x2, y2, age, maxAge }]
+      this.effects = []; // [{ type, col, row, age, maxAge, label }]
+      this._steamEmitAccum = 0;
+      this._turnFlashTimer = 0;
+    }
+
+    getWorldPosition(cellSize) {
+      const t = this.isMoving ? this.moveProgress : 0;
+      const curCol = this.fromCol + (this.toCol - this.fromCol) * t;
+      const curRow = this.fromRow + (this.toRow - this.fromRow) * t;
+      return {
+        x: (curCol + 0.5) * cellSize,
+        y: (curRow + 0.5) * cellSize,
+      };
+    }
+
+    setHeldDirection(dirObj) {
+      this.heldDir = dirObj || null;
+      if (dirObj) {
+        // Clear any old mouse-click path so keyboard takes immediate crisp control
+        this.queuedDirs.length = 0;
+      }
+    }
+
+    enqueueDirection(dirObj) {
+      if (!dirObj) return;
+      if (this.queuedDirs.length < 16) {
+        this.queuedDirs.push(dirObj);
+      }
+    }
+
+    enqueueCardinalPathTo(targetCol, targetRow) {
+      this.queuedDirs.length = 0;
+      const baseCol = this.isMoving ? this.toCol : this.col;
+      const baseRow = this.isMoving ? this.toRow : this.row;
+      const dcTotal = targetCol - baseCol;
+      const drTotal = targetRow - baseRow;
+      if (dcTotal === 0 && drTotal === 0) return;
+
+      const stepH = dcTotal > 0 ? CARDINAL_DIRS.RIGHT : CARDINAL_DIRS.LEFT;
+      const stepV = drTotal > 0 ? CARDINAL_DIRS.DOWN : CARDINAL_DIRS.UP;
+
+      // Move along the longer axis first so single-axis clicks stay purely cardinal
+      if (Math.abs(dcTotal) >= Math.abs(drTotal)) {
+        for (let i = 0; i < Math.abs(dcTotal); i++) this.enqueueDirection(stepH);
+        for (let i = 0; i < Math.abs(drTotal); i++) this.enqueueDirection(stepV);
+      } else {
+        for (let i = 0; i < Math.abs(drTotal); i++) this.enqueueDirection(stepV);
+        for (let i = 0; i < Math.abs(dcTotal); i++) this.enqueueDirection(stepH);
+      }
+    }
+
+    update(dt, levelState, onTerritoryCaptured) {
+      if (!levelState) return;
+      const grid = levelState.grid;
+      const cs = grid.cellSize;
+
+      // Decay visual feedback effects and wheel tracks
+      this._turnFlashTimer = Math.max(0, this._turnFlashTimer - dt);
+      for (let i = this.effects.length - 1; i >= 0; i--) {
+        this.effects[i].age += dt;
+        if (this.effects[i].age >= this.effects[i].maxAge) {
+          this.effects.splice(i, 1);
+        }
+      }
+      for (let i = this.wheelTracks.length - 1; i >= 0; i--) {
+        this.wheelTracks[i].age += dt;
+        if (this.wheelTracks[i].age >= this.wheelTracks[i].maxAge) {
+          this.wheelTracks.splice(i, 1);
+        }
+      }
+
+      if (this.isMoving) {
+        const prevProgress = this.moveProgress;
+        this.moveProgress = Math.min(1, this.moveProgress + dt / this.stepDuration);
+        const deltaDist = (this.moveProgress - prevProgress) * cs;
+        const wheelRadius = cs * 0.16;
+        this.wheelAngle += deltaDist / Math.max(1, wheelRadius);
+
+        this._steamEmitAccum += dt;
+        if (this._steamEmitAccum >= 0.045) {
+          this._steamEmitAccum = 0;
+          const pos = this.getWorldPosition(cs);
+          this.steam.spawnRigPuff(
+            pos.x - Math.cos(this.dir.angle) * 12,
+            pos.y - Math.sin(this.dir.angle) * 12,
+            -Math.cos(this.dir.angle) * 14,
+            -10 - Math.sin(this.dir.angle) * 8,
+            false
+          );
+        }
+
+        if (this.moveProgress >= 1) {
+          this._completeStep(grid, onTerritoryCaptured);
+        }
+      }
+
+      // Start next step immediately if idle and an input is waiting
+      if (!this.isMoving) {
+        const nextDir = this.queuedDirs.length > 0 ? this.queuedDirs.shift() : this.heldDir;
+        if (nextDir) {
+          this._tryBeginStep(nextDir, grid);
+        }
+      }
+    }
+
+    _tryBeginStep(nextDir, grid) {
+      const targetCol = this.col + nextDir.dc;
+      const targetRow = this.row + nextDir.dr;
+      const targetCenter = grid.gridToWorldCenter(targetCol, targetRow);
+
+      // Exact grid collision check against out-of-bounds, Geyser zone, and Steam-blocked zone
+      const collision = grid.collidesPoint(
+        targetCenter.x,
+        targetCenter.y,
+        RIG_BLOCKED_STATES,
+        true
+      );
+
+      if (collision.hit) {
+        this.dir = nextDir;
+        this.queuedDirs.length = 0;
+        this.effects.push({
+          type: "blocked",
+          col: this.col + nextDir.dc * 0.45,
+          row: this.row + nextDir.dr * 0.45,
+          age: 0,
+          maxAge: 0.45,
+          label: collision.outOfBounds ? "EDGE" : "BLOCKED",
+        });
+        this.audio.playPing(240);
+        return false;
+      }
+
+      // Detect crisp 90-degree or 180-degree wheel turn feedback
+      if (this.lastMoveDirName && this.lastMoveDirName !== nextDir.name) {
+        this._turnFlashTimer = 0.28;
+        this.effects.push({
+          type: "turn",
+          col: this.col,
+          row: this.row,
+          age: 0,
+          maxAge: 0.42,
+          label: "TURN",
+        });
+        const pos = grid.gridToWorldCenter(this.col, this.row);
+        this.steam.spawnRigPuff(pos.x, pos.y, 0, -14, true);
+        if (this.activePath.length > 0) {
+          this.activePath[this.activePath.length - 1].isTurn = true;
+        }
+        this.audio.playPing(520);
+      } else {
+        this.audio.playPing(420);
+      }
+
+      this.dir = nextDir;
+      this.lastMoveDirName = nextDir.name;
+      this.fromCol = this.col;
+      this.fromRow = this.row;
+      this.toCol = targetCol;
+      this.toRow = targetRow;
+      this.moveProgress = 0;
+      this.isMoving = true;
+
+      // Record wheel ground track segment
+      const p1 = grid.gridToWorldCenter(this.fromCol, this.fromRow);
+      const p2 = grid.gridToWorldCenter(this.toCol, this.toRow);
+      this.wheelTracks.push({
+        x1: p1.x,
+        y1: p1.y,
+        x2: p2.x,
+        y2: p2.y,
+        age: 0,
+        maxAge: 2.2,
+      });
+
+      return true;
+    }
+
+    _completeStep(grid, onTerritoryCaptured) {
+      const prevCol = this.col;
+      const prevRow = this.row;
+      this.col = this.toCol;
+      this.row = this.toRow;
+      this.fromCol = this.col;
+      this.fromRow = this.row;
+      this.isMoving = false;
+      this.moveProgress = 0;
+
+      const curState = grid.getCellState(this.col, this.row);
+      const isSafeAnchor =
+        curState === CELL_STATES.SAFE_ZONE ||
+        curState === CELL_STATES.PLAYER_TERRITORY;
+
+      // 1. Not tracing yet: check if we stepped off safe/claimed territory onto unclaimed ground
+      if (this.activePath.length === 0) {
+        if (!isSafeAnchor) {
+          this.activePath.push({ col: prevCol, row: prevRow, isTurn: false });
+          this.activePath.push({ col: this.col, row: this.row, isTurn: false });
+          this.effects.push({
+            type: "boundary",
+            col: prevCol,
+            row: prevRow,
+            age: 0,
+            maxAge: 0.55,
+            label: "ANCHOR",
+          });
+        }
+        return;
+      }
+
+      // 2. Smooth 1-step backtrack onto the immediately previous path node
+      if (this.activePath.length >= 2) {
+        const prevNode = this.activePath[this.activePath.length - 2];
+        if (prevNode.col === this.col && prevNode.row === this.row) {
+          this.activePath.pop();
+          if (this.activePath.length <= 1) {
+            this.activePath.length = 0;
+          }
+          return;
+        }
+      }
+
+      // 3. Reached a Safe zone or Player territory boundary point -> close & claim!
+      if (isSafeAnchor) {
+        this.activePath.push({ col: this.col, row: this.row, isTurn: false });
+        const gainedArea = this._captureBoundaryLoop(grid, this.activePath, true);
+        this.activePath.length = 0;
+        this.effects.push({
+          type: "boundary",
+          col: this.col,
+          row: this.row,
+          age: 0,
+          maxAge: 0.9,
+          label: gainedArea > 0 ? `+${gainedArea.toFixed(1)} m²` : "BOUNDARY",
+        });
+        this.audio.playPing(740);
+        if (onTerritoryCaptured) onTerritoryCaptured(gainedArea);
+        return;
+      }
+
+      // 4. Check self-loop closure around an unclaimed territory unit (cycle >= 4 cells)
+      const loopIdx = this.activePath.findIndex(
+        (n) => n.col === this.col && n.row === this.row
+      );
+      if (loopIdx !== -1 && this.activePath.length - loopIdx >= 4) {
+        const closedCycle = this.activePath.slice(loopIdx);
+        closedCycle.push({ col: this.col, row: this.row, isTurn: false });
+        const gainedArea = this._captureBoundaryLoop(grid, closedCycle, false);
+        this.activePath.length = 0;
+        this.effects.push({
+          type: "boundary",
+          col: this.col,
+          row: this.row,
+          age: 0,
+          maxAge: 0.9,
+          label: gainedArea > 0 ? `+${gainedArea.toFixed(1)} m²` : "LOOP",
+        });
+        this.audio.playPing(740);
+        if (onTerritoryCaptured) onTerritoryCaptured(gainedArea);
+        return;
+      }
+
+      // 5. Continue extending the visible boundary path
+      this.activePath.push({ col: this.col, row: this.row, isTurn: false });
+    }
+
+    /**
+     * Claims traced path cells and any interior cells enclosed by the loop
+     * via padded exterior flood-fill. Returns newly captured area in m².
+     */
+    _captureBoundaryLoop(grid, pathCells, includeExistingTerritoryWalls) {
+      const cols = grid.cols;
+      const rows = grid.rows;
+      const padW = cols + 2;
+      const padH = rows + 2;
+
+      const isWall = new Uint8Array(padW * padH);
+      const pathSet = new Set();
+      for (const p of pathCells) {
+        pathSet.add(`${p.col},${p.row}`);
+        if (grid.isInBounds(p.col, p.row)) {
+          isWall[(p.row + 1) * padW + (p.col + 1)] = 1;
+        }
+      }
+
+      if (includeExistingTerritoryWalls) {
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const st = grid.getCellState(c, r);
+            if (
+              st === CELL_STATES.PLAYER_TERRITORY ||
+              st === CELL_STATES.SAFE_ZONE
+            ) {
+              isWall[(r + 1) * padW + (c + 1)] = 1;
+            }
+          }
+        }
+      }
+
+      // BFS flood fill from padded exterior (0, 0)
+      const visited = new Uint8Array(padW * padH);
+      const queue = [0];
+      visited[0] = 1;
+      let head = 0;
+      const dirs = [1, -1, padW, -padW];
+
+      while (head < queue.length) {
+        const cur = queue[head++];
+        const cx = cur % padW;
+        const cy = (cur - cx) / padW;
+
+        for (const d of dirs) {
+          const nx = d === 1 ? cx + 1 : d === -1 ? cx - 1 : cx;
+          const ny = d === padW ? cy + 1 : d === -padW ? cy - 1 : cy;
+          if (nx < 0 || ny < 0 || nx >= padW || ny >= padH) continue;
+          const nIdx = ny * padW + nx;
+          if (visited[nIdx] || isWall[nIdx]) continue;
+          visited[nIdx] = 1;
+          queue.push(nIdx);
+        }
+      }
+
+      let newlyClaimedCells = 0;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const pIdx = (r + 1) * padW + (c + 1);
+          const onPath = pathSet.has(`${c},${r}`);
+          const enclosed = !visited[pIdx];
+          if (!onPath && !enclosed) continue;
+
+          const curState = grid.getCellState(c, r);
+          if (
+            curState === CELL_STATES.UNCLAIMED ||
+            (onPath && curState === CELL_STATES.HAZARD_ZONE)
+          ) {
+            grid.setCellState(c, r, CELL_STATES.PLAYER_TERRITORY);
+            newlyClaimedCells++;
+          }
+        }
+      }
+
+      return newlyClaimedCells * grid.cellAreaSqMeters;
+    }
   }
 
   /* =========================================================================
@@ -1805,7 +2207,7 @@
 
     render(state) {
       const ctx = this.ctx;
-      const { level, camera, particles, hoverTile, options, animTime } = state;
+      const { level, camera, particles, hoverTile, playerRig, options, animTime } = state;
 
       ctx.clearRect(0, 0, this.width, this.height);
       if (!level) return;
@@ -1836,6 +2238,11 @@
         this._drawBoundaries(ctx, level.boundaries, ts, animTime);
       }
 
+      if (playerRig) {
+        this._drawWheelTracks(ctx, playerRig);
+        this._drawBoundaryPath(ctx, playerRig, ts, animTime);
+      }
+
       this._drawRocks(ctx, level.rocks, ts);
       this._drawSteamVents(ctx, level.vents, ts, animTime);
       this._drawGeysers(ctx, level.geysers, ts, animTime);
@@ -1845,6 +2252,10 @@
       }
 
       this._drawPlanimeterMachines(ctx, level.rigs, ts, animTime);
+      if (playerRig) {
+        this._drawPlayerRigAndWheel(ctx, playerRig, ts, animTime);
+        this._drawRigFeedbacks(ctx, playerRig, ts);
+      }
       this._drawParticles(ctx, particles);
       this._drawSteamClouds(ctx, level.steamClouds, animTime);
 
@@ -2315,6 +2726,229 @@
       }
     }
 
+    _drawWheelTracks(ctx, playerRig) {
+      if (!playerRig.wheelTracks.length) return;
+      ctx.save();
+      ctx.lineCap = "round";
+      for (const tr of playerRig.wheelTracks) {
+        const alpha = (1 - tr.age / tr.maxAge) * 0.45;
+        ctx.strokeStyle = `rgba(251, 191, 36, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([3, 5]);
+        ctx.beginPath();
+        ctx.moveTo(tr.x1, tr.y1);
+        ctx.lineTo(tr.x2, tr.y2);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    _drawBoundaryPath(ctx, playerRig, ts, elapsed) {
+      const path = playerRig.activePath;
+      if (!path || path.length === 0) return;
+
+      const rigPos = playerRig.getWorldPosition(ts);
+      const points = path.map((p) => ({
+        x: (p.col + 0.5) * ts,
+        y: (p.row + 0.5) * ts,
+        isTurn: p.isTurn,
+      }));
+      points.push({ x: rigPos.x, y: rigPos.y, isTurn: false });
+
+      ctx.save();
+      // Soft outer amber glow for the active trace line
+      ctx.strokeStyle = "rgba(245, 158, 11, 0.32)";
+      ctx.lineWidth = 8;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      points.forEach((pt, idx) => {
+        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.stroke();
+
+      // Core visible boundary path line
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 4]);
+      ctx.lineDashOffset = -elapsed * 26;
+      ctx.beginPath();
+      points.forEach((pt, idx) => {
+        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Highlight start boundary anchor pin
+      const start = points[0];
+      ctx.fillStyle = "#0f172a";
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(start.x, start.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Highlight corner turn vertices along the traced boundary
+      for (let i = 1; i < points.length - 1; i++) {
+        const pt = points[i];
+        ctx.fillStyle = pt.isTurn ? "#fde68a" : "#f59e0b";
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.isTurn ? 4.2 : 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawPlayerRigAndWheel(ctx, playerRig, ts, elapsed) {
+      const pos = playerRig.getWorldPosition(ts);
+      const heading = playerRig.dir.angle;
+      const turnPulse = playerRig._turnFlashTimer > 0 ? playerRig._turnFlashTimer / 0.28 : 0;
+
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+
+      // Subtle active selection / steam aura
+      ctx.strokeStyle =
+        turnPulse > 0
+          ? `rgba(253, 224, 71, ${(0.55 + turnPulse * 0.4).toFixed(3)})`
+          : "rgba(56, 189, 248, 0.55)";
+      ctx.lineWidth = turnPulse > 0 ? 2.6 : 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, ts * (0.44 + turnPulse * 0.12), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Trailing articulated Boundary Wheel behind the rig
+      const wheelOffset = -ts * 0.28;
+      const wx = Math.cos(heading) * wheelOffset;
+      const wy = Math.sin(heading) * wheelOffset;
+      const wheelR = ts * 0.17;
+
+      // Wheel linkage arm
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(wx, wy);
+      ctx.stroke();
+
+      // Rotating spoked boundary wheel
+      ctx.save();
+      ctx.translate(wx, wy);
+      ctx.rotate(playerRig.wheelAngle);
+      ctx.fillStyle = "#0f172a";
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, wheelR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Wheel spokes so rotation is clearly visible when moving
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 1.4;
+      for (let s = 0; s < 4; s++) {
+        const a = (s * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * -wheelR, Math.sin(a) * -wheelR);
+        ctx.lineTo(Math.cos(a) * wheelR, Math.sin(a) * wheelR);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Vent-Steam Planimeter Rig Main Chassis (oriented to heading)
+      ctx.save();
+      ctx.rotate(heading);
+      // Ground shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+      ctx.beginPath();
+      ctx.ellipse(2, 4, ts * 0.28, ts * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Main armored carriage
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(ts * 0.28, 0);
+      ctx.lineTo(-ts * 0.18, -ts * 0.21);
+      ctx.lineTo(-ts * 0.24, 0);
+      ctx.lineTo(-ts * 0.18, ts * 0.21);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Twin side steam-vent exhaust nozzles
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(-ts * 0.14, -ts * 0.24, 6, 4);
+      ctx.fillRect(-ts * 0.14, ts * 0.2, 6, 4);
+
+      // Glowing geothermal pressure boiler core
+      const coreGlow = 0.65 + 0.35 * Math.sin(elapsed * 5);
+      ctx.fillStyle = `rgba(56, 189, 248, ${coreGlow.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, ts * 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Unit callsign badge
+      ctx.font = "700 9.5px 'Cascadia Code', monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillText("STEAM-RIG", 0, -ts * 0.46);
+      ctx.restore();
+    }
+
+    _drawRigFeedbacks(ctx, playerRig, ts) {
+      for (const fx of playerRig.effects) {
+        const t = fx.age / fx.maxAge;
+        const alpha = Math.max(0, 1 - t);
+        const cx = (fx.col + 0.5) * ts;
+        const cy = (fx.row + 0.5) * ts;
+
+        ctx.save();
+        if (fx.type === "turn") {
+          ctx.strokeStyle = `rgba(253, 224, 71, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(cx, cy, ts * (0.2 + t * 0.35), 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (fx.type === "boundary") {
+          ctx.strokeStyle = `rgba(52, 211, 153, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(cx, cy, ts * (0.28 + t * 0.65), 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (fx.type === "blocked") {
+          ctx.strokeStyle = `rgba(239, 68, 68, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          ctx.arc(cx, cy, ts * (0.22 + t * 0.25), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        if (fx.label) {
+          ctx.font = "700 10px 'Cascadia Code', monospace";
+          ctx.textAlign = "center";
+          ctx.fillStyle =
+            fx.type === "blocked"
+              ? `rgba(252, 165, 165, ${alpha.toFixed(3)})`
+              : fx.type === "boundary"
+              ? `rgba(110, 231, 183, ${alpha.toFixed(3)})`
+              : `rgba(253, 230, 138, ${alpha.toFixed(3)})`;
+          ctx.fillText(fx.label, cx, cy - ts * (0.35 + t * 0.35));
+        }
+        ctx.restore();
+      }
+    }
+
     _drawParticles(ctx, particles) {
       for (const p of particles) {
         const t = p.life / p.maxLife;
@@ -2391,6 +3025,11 @@
         hoverTileText: document.getElementById("hoverTileText"),
         hoverTerrainText: document.getElementById("hoverTerrainText"),
         hoverCellStateText: document.getElementById("hoverCellStateText"),
+        rigDpad: document.getElementById("rigDpad"),
+        dpadUpBtn: document.getElementById("dpadUpBtn"),
+        dpadDownBtn: document.getElementById("dpadDownBtn"),
+        dpadLeftBtn: document.getElementById("dpadLeftBtn"),
+        dpadRightBtn: document.getElementById("dpadRightBtn"),
         sectorCodePill: document.getElementById("sectorCodePill"),
         levelTitle: document.getElementById("levelTitle"),
         levelDescription: document.getElementById("levelDescription"),
@@ -2517,6 +3156,20 @@
       this.el.gameOverRetryBtn.addEventListener("click", () => this.engine.restartLevel());
       this.el.gameOverLevelsBtn.addEventListener("click", () => this.engine.openLevelSelection());
       this.el.gameOverMenuBtn.addEventListener("click", () => this.engine.openMainMenu());
+
+      // On-screen 4-way mouse D-pad controls
+      this.el.dpadUpBtn.addEventListener("click", () =>
+        this.engine.moveRigDirection(CARDINAL_DIRS.UP)
+      );
+      this.el.dpadDownBtn.addEventListener("click", () =>
+        this.engine.moveRigDirection(CARDINAL_DIRS.DOWN)
+      );
+      this.el.dpadLeftBtn.addEventListener("click", () =>
+        this.engine.moveRigDirection(CARDINAL_DIRS.LEFT)
+      );
+      this.el.dpadRightBtn.addEventListener("click", () =>
+        this.engine.moveRigDirection(CARDINAL_DIRS.RIGHT)
+      );
     }
 
     _renderLevelCards(levels, selectedIndex) {
@@ -2563,6 +3216,7 @@
       this.el.restartBtn.disabled = !canRestart;
       this.el.completeTriggerBtn.disabled = !isPlaying;
       this.el.gameOverTriggerBtn.disabled = !isPlaying;
+      this.el.rigDpad.classList.toggle("hidden", !isPlaying);
 
       // Hide all overlay panels first
       const panels = [
@@ -2699,6 +3353,7 @@
       this.levels = new LevelRegistry(LEVEL_BLUEPRINTS);
       this.camera = new CameraController();
       this.steam = new SteamSystem();
+      this.playerRig = new PlanimeterRigController(this.audio, this.steam);
       this.renderer = new CanvasRenderer(this.canvas, this.viewportEl, this.assets);
       this.hud = new HUDController(this);
 
@@ -2714,6 +3369,7 @@
       this.idleAnimTime = 0;
       this.lastFrameTime = 0;
       this.isDragging = false;
+      this._didPanDrag = false;
       this.dragStart = { x: 0, y: 0 };
       this.cameraStart = { x: 0, y: 0 };
       this._lastHudSyncTime = 0;
@@ -2727,6 +3383,9 @@
       this._bindResizeEvents();
 
       this.stateManager.subscribe((nextState) => {
+        if (nextState !== GAME_STATES.PLAYING) {
+          this.playerRig.setHeldDirection(null);
+        }
         this.hud.syncStateUI(
           nextState,
           this.levelState,
@@ -2760,11 +3419,19 @@
       this.currentLevelIndex = clamped;
       this.levelState = this.levels.instantiateLevel(clamped);
       this.steam.clear();
+      const startRig = this.levelState.rigs[0] || { col: 0, row: 0 };
+      this.playerRig.reset(startRig.col, startRig.row);
       this.hoverTile = null;
       this._lastHudSyncTime = 0;
       this.resetCamera();
       this.hud.updateLevelMetadata(clamped, this.levels.getCount(), this.levelState);
       this.hud.updateHover(null);
+    }
+
+    moveRigDirection(dirObj) {
+      if (!this.stateManager.is(GAME_STATES.PLAYING)) return false;
+      this.playerRig.enqueueDirection(dirObj);
+      return true;
     }
 
     openMainMenu() {
@@ -2906,8 +3573,23 @@
     }
 
     _bindKeyboardEvents() {
+      const keyToDir = (key) => {
+        if (key === "arrowup" || key === "w") return CARDINAL_DIRS.UP;
+        if (key === "arrowright" || key === "d") return CARDINAL_DIRS.RIGHT;
+        if (key === "arrowdown" || key === "s") return CARDINAL_DIRS.DOWN;
+        if (key === "arrowleft" || key === "a") return CARDINAL_DIRS.LEFT;
+        return null;
+      };
+
       window.addEventListener("keydown", (e) => {
         const key = e.key.toLowerCase();
+        const dir = keyToDir(key);
+        if (dir && this.stateManager.is(GAME_STATES.PLAYING)) {
+          if (key.startsWith("arrow")) e.preventDefault();
+          this.playerRig.setHeldDirection(dir);
+          return;
+        }
+
         if (key === "p" || key === "escape") {
           if (this.stateManager.is(GAME_STATES.PLAYING)) {
             this.pauseGame();
@@ -2925,11 +3607,27 @@
           }
         }
       });
+
+      window.addEventListener("keyup", (e) => {
+        const dir = keyToDir(e.key.toLowerCase());
+        if (dir && this.playerRig.heldDir && this.playerRig.heldDir.name === dir.name) {
+          this.playerRig.setHeldDirection(null);
+        }
+      });
+
+      window.addEventListener("blur", () => {
+        this.playerRig.setHeldDirection(null);
+        this.isDragging = false;
+        this._didPanDrag = false;
+        this.canvas.classList.remove("panning");
+      });
     }
 
     _bindCanvasEvents() {
       this.canvas.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
         this.isDragging = true;
+        this._didPanDrag = false;
         this.dragStart = { x: e.clientX, y: e.clientY };
         this.cameraStart = { x: this.camera.x, y: this.camera.y };
       });
@@ -2942,11 +3640,15 @@
         if (this.isDragging) {
           const dx = e.clientX - this.dragStart.x;
           const dy = e.clientY - this.dragStart.y;
-          if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
-            this.camera.userAdjusted = true;
+          if (!this._didPanDrag && Math.hypot(dx, dy) >= 6) {
+            this._didPanDrag = true;
+            this.canvas.classList.add("panning");
           }
-          this.camera.x = this.cameraStart.x + dx;
-          this.camera.y = this.cameraStart.y + dy;
+          if (this._didPanDrag) {
+            this.camera.userAdjusted = true;
+            this.camera.x = this.cameraStart.x + dx;
+            this.camera.y = this.cameraStart.y + dy;
+          }
         }
 
         if (
@@ -2967,8 +3669,28 @@
         }
       });
 
-      window.addEventListener("mouseup", () => {
+      window.addEventListener("mouseup", (e) => {
+        const wasClick =
+          this.isDragging &&
+          !this._didPanDrag &&
+          e.target === this.canvas &&
+          this.stateManager.is(GAME_STATES.PLAYING) &&
+          this.levelState;
+
         this.isDragging = false;
+        this._didPanDrag = false;
+        this.canvas.classList.remove("panning");
+
+        if (wasClick) {
+          const rect = this.canvas.getBoundingClientRect();
+          const sx = e.clientX - rect.left;
+          const sy = e.clientY - rect.top;
+          const world = this.camera.screenToWorld(sx, sy);
+          const { col, row } = this.levelState.grid.worldToGrid(world.x, world.y);
+          if (this.levelState.grid.isInBounds(col, row)) {
+            this.playerRig.enqueueCardinalPathTo(col, row);
+          }
+        }
       });
 
       this.canvas.addEventListener(
@@ -3049,6 +3771,12 @@
         }
       }
 
+      // Update controllable vent-steam planimeter rig & territory capture
+      this.playerRig.update(dt, this.levelState, () => {
+        gp.capturedArea = grid.calculateTerritoryAreaSqMeters();
+        this.hud.updateLiveGameplayHUD(this.levelState);
+      });
+
       // Sync captured territory directly from grid cells
       gp.capturedArea = grid.calculateTerritoryAreaSqMeters();
 
@@ -3110,6 +3838,7 @@
         camera: this.camera,
         particles: this.steam.particles,
         hoverTile: this.hoverTile,
+        playerRig: this.playerRig,
         options: this.options,
         animTime,
       });
@@ -3127,6 +3856,8 @@
     window.GAME_STATES = GAME_STATES;
     window.CELL_STATES = CELL_STATES;
     window.TerritoryGrid = TerritoryGrid;
+    window.PlanimeterRigController = PlanimeterRigController;
+    window.CARDINAL_DIRS = CARDINAL_DIRS;
     engine.init();
   });
 })();

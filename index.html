@@ -121,9 +121,20 @@
         </div>
 
         <div class="viewport-badge bottom-right">
-          <span>Scroll: Zoom</span>
+          <span>WASD / Arrows / Click: Move Rig</span>
           <span class="divider">|</span>
           <span>Drag: Pan</span>
+          <span class="divider">|</span>
+          <span>Scroll: Zoom</span>
+        </div>
+
+        <!-- Mouse 4-Direction Control Pad for Planimeter Rig -->
+        <div class="rig-dpad hidden" id="rigDpad" aria-label="Planimeter Rig Directional Controls">
+          <button id="dpadUpBtn" class="dpad-btn dpad-up" type="button" title="Move North (W / Up)" aria-label="Move North">&#9650;</button>
+          <button id="dpadLeftBtn" class="dpad-btn dpad-left" type="button" title="Move West (A / Left)" aria-label="Move West">&#9664;</button>
+          <div class="dpad-center" id="dpadStatusDot" title="Boundary Wheel Active"></div>
+          <button id="dpadRightBtn" class="dpad-btn dpad-right" type="button" title="Move East (D / Right)" aria-label="Move East">&#9654;</button>
+          <button id="dpadDownBtn" class="dpad-btn dpad-down" type="button" title="Move South (S / Down)" aria-label="Move South">&#9660;</button>
         </div>
 
         <!-- Centralized Game State Overlays -->
