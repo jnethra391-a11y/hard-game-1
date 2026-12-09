@@ -1253,14 +1253,44 @@
     {
       id: 5,
       code: "SEC-05",
-      name: "Boiling Emerald Pool",
+      name: "Eruption Warning",
       description:
-        "A vast steaming emerald hot spring ringed by fragile thermal crust and perimeter warning beacons.",
+        "Frequent pressure cycles trigger pulsing warning timers across the Emerald Lagoon rim. Time your boundary closures carefully before radial causeways temporarily seal during active eruptions.",
       objective: {
-        targetAreaSqMeters: 210.0,
-        maxEruptionsAllowed: 8,
-        summary: "Enclose 210.0 m² around the Emerald Lagoon shoreline.",
+        targetAreaSqMeters: 160.0,
+        maxEruptionsAllowed: 9,
+        summary:
+          "Capture exact 160.0 m² across 3 rim sections (West 50.0 m², Caldera 55.0 m², East 55.0 m²) between frequent eruptions.",
       },
+      nodeObjectives: [
+        {
+          id: "west-rim",
+          name: "West Rim Sector",
+          geyserCol: 3,
+          geyserRow: 6,
+          zoneBounds: { colMin: 0, colMax: 5, rowMin: 0, rowMax: 12 },
+          targetAreaSqMeters: 50.0,
+          color: "#38bdf8",
+        },
+        {
+          id: "caldera-rim",
+          name: "Central Caldera Rim",
+          geyserCol: 9,
+          geyserRow: 6,
+          zoneBounds: { colMin: 6, colMax: 11, rowMin: 0, rowMax: 12 },
+          targetAreaSqMeters: 55.0,
+          color: "#f59e0b",
+        },
+        {
+          id: "east-rim",
+          name: "East Rim Sector",
+          geyserCol: 14,
+          geyserRow: 6,
+          zoneBounds: { colMin: 12, colMax: 17, rowMin: 0, rowMax: 12 },
+          targetAreaSqMeters: 55.0,
+          color: "#34d399",
+        },
+      ],
       gridConfig: {
         cols: 18,
         rows: 13,
@@ -1270,51 +1300,54 @@
           { shape: "ellipse", type: "pool", cx: 9, cy: 6, rx: 4.0, ry: 2.8 },
         ],
       },
-      batteryConfig: { initialA: 125, maxA: 140, normalStepCostA: 0.3, dashCostA: 3.5, regenRateA: 1.1, initialB: 80, maxB: 90, normalStepCostB: 0, dashCostB: 11, regenRateB: 2.6, lowThresholdPct: 25 },
-      dashConfig: { stepDuration: 0.05, batteryCost: 11, cooldownSeconds: 0.65, burstSteps: 3, defaultBattery: "B" },
+      batteryConfig: { initialA: 95, maxA: 110, normalStepCostA: 0.45, dashCostA: 3, regenRateA: 2.0, initialB: 85, maxB: 95, normalStepCostB: 0, dashCostB: 9, regenRateB: 3.0, lowThresholdPct: 25 },
+      dashConfig: { stepDuration: 0.048, batteryCost: 9, cooldownSeconds: 0.55, burstSteps: 3, defaultBattery: "B" },
       geyserLocations: [
+        { col: 3, row: 6, name: "Rim Vent W", pressure: 1.0, phase: 0.2 },
         { col: 9, row: 6, name: "Emerald Heart", pressure: 1.45, phase: 0.0 },
-        { col: 4, row: 3, name: "Shoreline N", pressure: 0.9, phase: 2.2 },
-        { col: 14, row: 9, name: "Shoreline S", pressure: 0.95, phase: 4.1 },
+        { col: 14, row: 6, name: "Rim Vent E", pressure: 1.05, phase: 0.4 },
+      ],
+      steamObstacles: [
+        { col: 5, row: 2 },
+        { col: 12, row: 10 },
       ],
       eruptionConfig: {
-        calmSeconds: 5.0,
-        buildingSeconds: 3.3,
+        calmSeconds: 3.5,
+        buildingSeconds: 2.5,
         warningSeconds: 2.8,
-        eruptionSeconds: 3.4,
-        recoverySeconds: 2.2,
-        cycleSeconds: 16.7,
-        basePressureKpa: 162,
+        eruptionSeconds: 2.6,
+        recoverySeconds: 1.8,
+        cycleSeconds: 13.2,
+        basePressureKpa: 155,
         peakPressureKpa: 262,
         criticalThresholdKpa: 300,
         blockedRoutes: [
+          { col: 6, row: 6 },
           { col: 7, row: 6 },
-          { col: 8, row: 6 },
           { col: 10, row: 6 },
           { col: 11, row: 6 },
-          { col: 9, row: 4 },
-          { col: 9, row: 8 },
+          { col: 9, row: 3 },
+          { col: 9, row: 9 },
         ],
       },
       hotSprings: [{ col: 9.0, row: 6.2, rx: 3.9, ry: 2.7, label: "Emerald Lagoon" }],
       rocks: [
-        { col: 1.6, row: 6.2, scale: 1.15, rot: 0.4 },
-        { col: 16.4, row: 6.1, scale: 1.15, rot: 2.0 },
+        { col: 1.6, row: 6.2, scale: 1.1, rot: 0.4 },
+        { col: 16.4, row: 6.1, scale: 1.1, rot: 2.0 },
         { col: 4.5, row: 1.4, scale: 0.9, rot: 1.3 },
         { col: 13.5, row: 11.3, scale: 0.95, rot: -0.8 },
       ],
       vents: [
-        { col: 5, row: 6, intensity: 0.85 },
-        { col: 13, row: 6, intensity: 0.85 },
+        { col: 5, row: 6, intensity: 0.72 },
+        { col: 13, row: 6, intensity: 0.72 },
         { col: 9, row: 2, intensity: 0.75 },
         { col: 9, row: 10, intensity: 0.75 },
-        { col: 3, row: 9, intensity: 0.65 },
       ],
       rigs: [
-        { col: 2, row: 2, label: "RIG-NW", angle: 0.75, battery: "A" },
-        { col: 15, row: 2, label: "RIG-NE", angle: 2.35, battery: "A" },
-        { col: 15, row: 10, label: "RIG-SE", angle: -2.35, battery: "B" },
-        { col: 2, row: 10, label: "RIG-SW", angle: -0.75, battery: "B" },
+        { col: 1, row: 4, label: "RIG-W1", angle: 0.4, battery: "A" },
+        { col: 9, row: 2, label: "RELAY-N", angle: 1.5, battery: "A" },
+        { col: 9, row: 10, label: "RELAY-S", angle: -1.5, battery: "B" },
+        { col: 16, row: 6, label: "RIG-E2", angle: 3.1, battery: "B" },
       ],
       warnings: [
         { col: 6, row: 4, severity: "amber", label: "RIM CRUST" },
@@ -1323,13 +1356,13 @@
       ],
       boundaries: [
         {
-          label: "Caldera Ring",
+          label: "West Rim Anchor",
           color: "#38bdf8",
           points: [
-            { col: 2, row: 2 },
-            { col: 6, row: 2 },
-            { col: 6, row: 6 },
-            { col: 2, row: 6 },
+            { col: 1, row: 2 },
+            { col: 3, row: 2 },
+            { col: 3, row: 4 },
+            { col: 1, row: 4 },
           ],
         },
       ],
@@ -1337,90 +1370,157 @@
     {
       id: 6,
       code: "SEC-06",
-      name: "Prismatic Faultline",
+      name: "Split Territory",
       description:
-        "High-pressure geyser vents align along a diagonal fracture zone cutting across sulfur and basalt.",
+        "A cross-fault obsidian basin split into four distinct quadrants, each anchored by an active geyser node. Plan battery reserves and transit routes carefully around staggered steam locks to capture every exact quadrant area.",
       objective: {
-        targetAreaSqMeters: 215.0,
-        maxEruptionsAllowed: 8,
-        summary: "Capture 215.0 m² along the diagonal fracture corridor.",
+        targetAreaSqMeters: 195.0,
+        maxEruptionsAllowed: 9,
+        summary:
+          "Capture exact 195.0 m² across 4 split quadrants: NW (45.0 m²), NE (50.0 m²), SW (45.0 m²), SE (55.0 m²).",
       },
+      nodeObjectives: [
+        {
+          id: "nw-sector",
+          name: "NW Prism Sector",
+          geyserCol: 4,
+          geyserRow: 3,
+          zoneBounds: { colMin: 0, colMax: 9, rowMin: 0, rowMax: 6 },
+          targetAreaSqMeters: 45.0,
+          color: "#38bdf8",
+        },
+        {
+          id: "ne-sector",
+          name: "NE Basalt Sector",
+          geyserCol: 15,
+          geyserRow: 3,
+          zoneBounds: { colMin: 10, colMax: 19, rowMin: 0, rowMax: 6 },
+          targetAreaSqMeters: 50.0,
+          color: "#a78bfa",
+        },
+        {
+          id: "sw-sector",
+          name: "SW Fracture Sector",
+          geyserCol: 4,
+          geyserRow: 10,
+          zoneBounds: { colMin: 0, colMax: 9, rowMin: 7, rowMax: 13 },
+          targetAreaSqMeters: 45.0,
+          color: "#f59e0b",
+        },
+        {
+          id: "se-sector",
+          name: "SE Sulfur Sector",
+          geyserCol: 15,
+          geyserRow: 10,
+          zoneBounds: { colMin: 10, colMax: 19, rowMin: 7, rowMax: 13 },
+          targetAreaSqMeters: 55.0,
+          color: "#34d399",
+        },
+      ],
       gridConfig: {
         cols: 20,
-        rows: 13,
+        rows: 14,
         seed: 6421,
         patches: [
-          { shape: "ellipse", type: "thin", cx: 6, cy: 9, rx: 3.0, ry: 2.0 },
-          { shape: "ellipse", type: "thin", cx: 10, cy: 6, rx: 3.0, ry: 2.0 },
-          { shape: "ellipse", type: "thin", cx: 14, cy: 3, rx: 3.0, ry: 2.0 },
-          { shape: "ellipse", type: "sulfur", cx: 15, cy: 9, rx: 3.0, ry: 2.4 },
+          { shape: "rect", type: "basalt", x1: 9, y1: 0, x2: 10, y2: 13 },
+          { shape: "rect", type: "basalt", x1: 0, y1: 6, x2: 19, y2: 7 },
+          { shape: "ellipse", type: "sulfur", cx: 15, cy: 10, rx: 3.4, ry: 2.2 },
+          { shape: "ellipse", type: "thin", cx: 4, cy: 10, rx: 2.8, ry: 1.8 },
+          { shape: "ellipse", type: "pool", cx: 15, cy: 3, rx: 2.2, ry: 1.5 },
         ],
       },
-      batteryConfig: { initialA: 100, maxA: 120, normalStepCostA: 0.3, dashCostA: 4, regenRateA: 1.0, initialB: 95, maxB: 110, normalStepCostB: 0, dashCostB: 12, regenRateB: 2.5, lowThresholdPct: 25 },
-      dashConfig: { stepDuration: 0.05, batteryCost: 12, cooldownSeconds: 0.7, burstSteps: 3, defaultBattery: "B" },
+      batteryConfig: { initialA: 80, maxA: 100, normalStepCostA: 0.75, dashCostA: 4, regenRateA: 1.8, initialB: 70, maxB: 90, normalStepCostB: 0, dashCostB: 11, regenRateB: 2.5, lowThresholdPct: 28 },
+      dashConfig: { stepDuration: 0.046, batteryCost: 11, cooldownSeconds: 0.6, burstSteps: 3, defaultBattery: "B" },
       geyserLocations: [
-        { col: 5, row: 9, name: "Fault Alpha", pressure: 1.25, phase: 0.3 },
-        { col: 10, row: 6, name: "Fault Beta", pressure: 1.3, phase: 1.8 },
-        { col: 15, row: 3, name: "Fault Gamma", pressure: 1.35, phase: 3.3 },
-        { col: 15, row: 9, name: "Sulfur Surge", pressure: 1.0, phase: 4.8 },
+        { col: 4, row: 3, name: "Prism Node NW", pressure: 1.2, phase: 0.3 },
+        { col: 15, row: 3, name: "Basalt Node NE", pressure: 1.25, phase: 1.8 },
+        { col: 4, row: 10, name: "Fracture Node SW", pressure: 1.3, phase: 3.3 },
+        { col: 15, row: 10, name: "Sulfur Node SE", pressure: 1.15, phase: 4.8 },
+      ],
+      steamObstacles: [
+        { col: 9, row: 0 },
+        { col: 10, row: 0 },
+        { col: 9, row: 4 },
+        { col: 10, row: 4 },
+        { col: 9, row: 6 },
+        { col: 10, row: 7 },
+        { col: 9, row: 9 },
+        { col: 10, row: 9 },
+        { col: 9, row: 13 },
+        { col: 10, row: 13 },
+        { col: 1, row: 6 },
+        { col: 6, row: 7 },
+        { col: 13, row: 6 },
+        { col: 18, row: 7 },
       ],
       eruptionConfig: {
         calmSeconds: 4.5,
-        buildingSeconds: 3.2,
+        buildingSeconds: 3.0,
         warningSeconds: 2.6,
-        eruptionSeconds: 3.5,
+        eruptionSeconds: 3.2,
         recoverySeconds: 2.2,
-        cycleSeconds: 16.0,
-        basePressureKpa: 174,
+        cycleSeconds: 15.5,
+        basePressureKpa: 168,
         peakPressureKpa: 274,
         criticalThresholdKpa: 305,
         blockedRoutes: [
-          { col: 6, row: 8 },
-          { col: 7, row: 8 },
-          { col: 9, row: 6 },
-          { col: 11, row: 6 },
-          { col: 14, row: 4 },
-          { col: 15, row: 4 },
+          { col: 9, row: 2 },
+          { col: 10, row: 11 },
+          { col: 3, row: 7 },
+          { col: 16, row: 6 },
         ],
       },
       hotSprings: [
-        { col: 4.5, row: 3.5, rx: 1.7, ry: 1.3, label: "Prism Pool" },
-        { col: 15.5, row: 9.5, rx: 1.8, ry: 1.3, label: "Saffron Pool" },
+        { col: 15.2, row: 3.1, rx: 1.9, ry: 1.3, label: "Prism Pool" },
+        { col: 4.2, row: 10.2, rx: 1.6, ry: 1.15, label: "Fracture Pool" },
       ],
       rocks: [
-        { col: 2.0, row: 7.2, scale: 1.05, rot: 0.7 },
-        { col: 9.5, row: 2.1, scale: 1.15, rot: 1.8 },
-        { col: 10.4, row: 10.8, scale: 1.1, rot: -0.5 },
-        { col: 18.0, row: 5.8, scale: 1.0, rot: 2.3 },
+        { col: 9.5, row: 5.5, scale: 1.1, rot: 0.7 },
+        { col: 9.5, row: 8.2, scale: 1.05, rot: 1.8 },
+        { col: 2.2, row: 6.5, scale: 1.0, rot: -0.5 },
+        { col: 17.5, row: 6.5, scale: 1.0, rot: 2.3 },
       ],
       vents: [
-        { col: 3, row: 10, intensity: 0.8 },
-        { col: 7, row: 8, intensity: 0.9 },
-        { col: 12, row: 5, intensity: 0.9 },
-        { col: 17, row: 2, intensity: 0.85 },
-        { col: 6, row: 3, intensity: 0.65 },
-        { col: 13, row: 10, intensity: 0.75 },
+        { col: 7, row: 3, intensity: 0.72 },
+        { col: 12, row: 3, intensity: 0.72 },
+        { col: 7, row: 10, intensity: 0.76 },
+        { col: 12, row: 10, intensity: 0.76 },
       ],
       rigs: [
-        { col: 3, row: 4, label: "RIG-01", angle: 0.5, battery: "A" },
-        { col: 8, row: 9, label: "RIG-02", angle: -0.3, battery: "A" },
-        { col: 12, row: 2, label: "RIG-03", angle: 1.1, battery: "B" },
-        { col: 17, row: 8, label: "RIG-04", angle: -1.4, battery: "B" },
+        { col: 1, row: 5, label: "RIG-NW", angle: 0.5, battery: "A" },
+        { col: 13, row: 3, label: "RELAY-NE", angle: 1.1, battery: "A" },
+        { col: 6, row: 10, label: "RELAY-SW", angle: -0.3, battery: "B" },
+        { col: 18, row: 10, label: "RIG-SE", angle: -1.4, battery: "B" },
       ],
       warnings: [
-        { col: 6, row: 8, severity: "red", label: "FRACTURE" },
-        { col: 10, row: 5, severity: "red", label: "RUPTURE" },
-        { col: 14, row: 4, severity: "amber", label: "HEAT" },
+        { col: 9, row: 2, severity: "amber", label: "LOCK N" },
+        { col: 10, row: 11, severity: "amber", label: "LOCK S" },
+        { col: 3, row: 7, severity: "red", label: "LOCK W" },
+        { col: 16, row: 6, severity: "red", label: "LOCK E" },
       ],
       boundaries: [
         {
-          label: "Fault Corridor",
-          color: "#f59e0b",
+          label: "NW Crest",
+          color: "#38bdf8",
           points: [
-            { col: 3.5, row: 8.5 },
-            { col: 14, row: 1.5 },
-            { col: 17, row: 4 },
-            { col: 6.5, row: 11 },
+            { col: 1, row: 1 },
+            { col: 4, row: 1 },
+            { col: 4, row: 2 },
+            { col: 3, row: 2 },
+            { col: 3, row: 4 },
+            { col: 1, row: 4 },
+          ],
+        },
+        {
+          label: "SE Sulfur Step",
+          color: "#34d399",
+          points: [
+            { col: 14, row: 11 },
+            { col: 18, row: 11 },
+            { col: 18, row: 13 },
+            { col: 16, row: 13 },
+            { col: 16, row: 12 },
+            { col: 14, row: 12 },
           ],
         },
       ],
@@ -3216,7 +3316,13 @@
 
       this._drawRocks(ctx, level.rocks, ts);
       this._drawSteamVents(ctx, level.vents, ts, animTime);
-      this._drawGeysers(ctx, level.geysers, ts, animTime);
+      this._drawGeysers(
+        ctx,
+        level.geysers,
+        ts,
+        animTime,
+        level.gameplay.warningCountdownSeconds || 0
+      );
 
       if (options.showWarnings) {
         this._drawWarningMarkers(ctx, level.warnings, ts, animTime);
@@ -3501,10 +3607,11 @@
         ctx.strokeRect(x + 3, y + 3, ts - 6, ts - 6);
         ctx.setLineDash([]);
         if (isUrgent) {
-          ctx.font = "700 9px 'Cascadia Code', monospace";
+          const secs = Math.max(0, level.gameplay.warningCountdownSeconds || 0).toFixed(1);
+          ctx.font = "700 9.5px 'Cascadia Code', monospace";
           ctx.textAlign = "center";
-          ctx.fillStyle = "#fde68a";
-          ctx.fillText("VENT!", x + ts / 2, y + ts / 2 + 3);
+          ctx.fillStyle = "#fef08a";
+          ctx.fillText(`${secs}s`, x + ts / 2, y + ts / 2 + 3);
         }
         ctx.restore();
       }
@@ -3676,7 +3783,7 @@
       }
     }
 
-    _drawGeysers(ctx, geysers, ts, elapsed) {
+    _drawGeysers(ctx, geysers, ts, elapsed, warningCountdown = 0) {
       const sprite = this.assets.get("geyser");
       for (const geyser of geysers) {
         const cx = (geyser.col + 0.5) * ts;
@@ -3719,6 +3826,18 @@
           ctx.beginPath();
           ctx.arc(cx, cy, ts * (0.48 + wave * 0.2), 0, Math.PI * 2);
           ctx.stroke();
+
+          // Live warning countdown pill above geyser
+          const warnLabel = `${Math.max(0, warningCountdown).toFixed(1)}s`;
+          ctx.font = "700 9.5px 'Cascadia Code', monospace";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+          ctx.fillRect(cx - 18, cy - ts * 0.66 - 8, 36, 15);
+          ctx.strokeStyle = "rgba(245, 158, 11, 0.85)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(cx - 18, cy - ts * 0.66 - 8, 36, 15);
+          ctx.fillStyle = "#fde68a";
+          ctx.fillText(warnLabel, cx, cy - ts * 0.66 + 3);
         } else {
           ctx.strokeStyle = `rgba(56, 189, 248, ${0.24 + wave * 0.36})`;
           ctx.lineWidth = 1.8;
