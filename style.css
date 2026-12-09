@@ -836,6 +836,43 @@ button:disabled {
   max-width: 780px;
 }
 
+.overlay-card.victory-card {
+  max-width: 500px;
+  border-color: rgba(251, 191, 36, 0.8);
+  background: radial-gradient(circle at top center, rgba(16, 185, 129, 0.16), transparent 55%),
+    linear-gradient(180deg, #172739 0%, #0d1622 100%);
+  box-shadow: 0 0 42px rgba(251, 191, 36, 0.25), 0 24px 60px rgba(0, 0, 0, 0.72);
+  animation: victoryCardGlow 2.4s infinite alternate ease-in-out;
+}
+
+.victory-crown {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.28), rgba(52, 211, 153, 0.28));
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  color: #fde68a;
+  margin-bottom: 0.25rem;
+}
+
+.victory-stats > div {
+  border-color: rgba(52, 211, 153, 0.3);
+}
+
+.victory-btn {
+  background: linear-gradient(90deg, #0ea5e9, #10b981);
+  border-color: rgba(110, 231, 183, 0.65);
+}
+
+@keyframes victoryCardGlow {
+  0% { box-shadow: 0 0 26px rgba(251, 191, 36, 0.2), 0 24px 55px rgba(0, 0, 0, 0.7); }
+  100% { box-shadow: 0 0 48px rgba(52, 211, 153, 0.35), 0 24px 65px rgba(0, 0, 0, 0.75); }
+}
+
 .overlay-card h2 {
   margin: 0.45rem 0 0.5rem 0;
   font-size: 1.35rem;

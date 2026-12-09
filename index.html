@@ -297,6 +297,26 @@
             </div>
           </div>
 
+          <!-- 6B. Final Championship Victory Screen (Level 10: Geothermal Master) -->
+          <div class="overlay-card victory-card hidden" id="panelFinalVictory">
+            <div class="victory-crown" aria-hidden="true">&#10022; CHAMPIONSHIP COMPLETE &#10022;</div>
+            <h2>Geothermal Master</h2>
+            <p class="overlay-desc" id="finalSummaryText">
+              All 10 geothermal sectors stabilized! Full basin pressure network synchronized with exact planimeter mastery.
+            </p>
+            <dl class="overlay-stats victory-stats">
+              <div><dt>Final Sector</dt><dd id="finalSectorStat">--</dd></div>
+              <div><dt>Precision Rating</dt><dd id="finalAccuracyStat">--</dd></div>
+              <div><dt>Run Time</dt><dd id="finalTimeStat">--</dd></div>
+              <div><dt>Target Quadrants</dt><dd id="finalNodesStat">--</dd></div>
+            </dl>
+            <div class="overlay-actions">
+              <button id="finalReplayBtn" class="btn-primary victory-btn" type="button">Replay Final Basin</button>
+              <button id="finalLevelsBtn" class="btn-secondary-lg" type="button">All 10 Sectors</button>
+              <button id="finalMenuBtn" class="btn-secondary-lg" type="button">Main Menu</button>
+            </div>
+          </div>
+
           <!-- 7. Game Over -->
           <div class="overlay-card hidden" id="panelGameOver">
             <span class="pill pill-danger">CONTAINMENT FAILURE</span>
