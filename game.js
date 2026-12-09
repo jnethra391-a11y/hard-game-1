@@ -3031,12 +3031,12 @@
 
     enqueueDirection(dirObj, dash = false) {
       if (!dirObj) return;
-      if (this.queuedDirs.length < 16) {
+      if (this.queuedDirs.length < 64) {
         this.queuedDirs.push({ dir: dirObj, dash: Boolean(dash) });
       }
     }
 
-    enqueueCardinalPathTo(targetCol, targetRow) {
+    enqueueCardinalPathTo(targetCol, targetRow, grid = null) {
       this.queuedDirs.length = 0;
       const baseCol = this.isMoving ? this.toCol : this.col;
       const baseRow = this.isMoving ? this.toRow : this.row;
@@ -3044,10 +3044,64 @@
       const drTotal = targetRow - baseRow;
       if (dcTotal === 0 && drTotal === 0) return;
 
-      const stepH = dcTotal > 0 ? CARDINAL_DIRS.RIGHT : CARDINAL_DIRS.LEFT;
-      const stepV = drTotal > 0 ? CARDINAL_DIRS.DOWN : CARDINAL_DIRS.UP;
       const wantDash = this.isDashRequested();
 
+      // Shortest BFS path around GEYSER_ZONE & STEAM_BLOCKED obstacles when grid is provided
+      if (grid && grid.isInBounds(targetCol, targetRow)) {
+        const cols = grid.cols;
+        const rows = grid.rows;
+        const total = cols * rows;
+        const visited = new Uint8Array(total);
+        const parent = new Int32Array(total).fill(-1);
+        const parentDir = new Array(total);
+        const startIdx = baseRow * cols + baseCol;
+        const targetIdx = targetRow * cols + targetCol;
+        const queue = [startIdx];
+        visited[startIdx] = 1;
+        let head = 0;
+        let found = false;
+        const dirList = [CARDINAL_DIRS.UP, CARDINAL_DIRS.RIGHT, CARDINAL_DIRS.DOWN, CARDINAL_DIRS.LEFT];
+
+        while (head < queue.length) {
+          const cur = queue[head++];
+          if (cur === targetIdx) {
+            found = true;
+            break;
+          }
+          const cc = cur % cols;
+          const cr = (cur - cc) / cols;
+          for (const d of dirList) {
+            const nc = cc + d.dc;
+            const nr = cr + d.dr;
+            if (!grid.isInBounds(nc, nr)) continue;
+            const nIdx = nr * cols + nc;
+            if (visited[nIdx]) continue;
+            const st = grid.getCellState(nc, nr);
+            if (RIG_BLOCKED_STATES.includes(st)) continue;
+            visited[nIdx] = 1;
+            parent[nIdx] = cur;
+            parentDir[nIdx] = d;
+            queue.push(nIdx);
+          }
+        }
+
+        if (found) {
+          const dirs = [];
+          let walk = targetIdx;
+          while (walk !== startIdx && walk >= 0) {
+            dirs.push(parentDir[walk]);
+            walk = parent[walk];
+          }
+          dirs.reverse();
+          for (const d of dirs) {
+            this.enqueueDirection(d, wantDash);
+          }
+          return;
+        }
+      }
+
+      const stepH = dcTotal > 0 ? CARDINAL_DIRS.RIGHT : CARDINAL_DIRS.LEFT;
+      const stepV = drTotal > 0 ? CARDINAL_DIRS.DOWN : CARDINAL_DIRS.UP;
       if (Math.abs(dcTotal) >= Math.abs(drTotal)) {
         for (let i = 0; i < Math.abs(dcTotal); i++) this.enqueueDirection(stepH, wantDash);
         for (let i = 0; i < Math.abs(drTotal); i++) this.enqueueDirection(stepV, wantDash);
@@ -6234,6 +6288,9 @@
       };
 
       window.addEventListener("keydown", (e) => {
+        if (e.target && e.target.type === "range" && e.key.startsWith("Arrow")) {
+          return;
+        }
         if (e.key === "Shift") {
           this.playerRig.setShiftDash(true);
           if (
@@ -6365,7 +6422,7 @@
           const world = this.camera.screenToWorld(sx, sy);
           const { col, row } = this.levelState.grid.worldToGrid(world.x, world.y);
           if (this.levelState.grid.isInBounds(col, row)) {
-            this.playerRig.enqueueCardinalPathTo(col, row);
+            this.playerRig.enqueueCardinalPathTo(col, row, this.levelState.grid);
           }
         }
       });
@@ -6521,7 +6578,7 @@
         gp.batteryOutageSeconds = 0;
       } else if (bothEmpty && !ec.eruptionsDisabled) {
         gp.batteryOutageSeconds += dt;
-        if (gp.batteryOutageSeconds >= gp.maxBatteryOutageSeconds) {
+        if (this._pendingCompleteTimer === null && gp.batteryOutageSeconds >= gp.maxBatteryOutageSeconds) {
           this.triggerGameOver(
             `Reserve depletion in ${bp.code}: both Battery A and Battery B dropped to 0 energy outside a Safe Zone.`
           );
@@ -6549,7 +6606,7 @@
           );
           this.audio.playBatteryWarning();
         }
-        if (gp.hazardExposureSeconds >= gp.maxHazardExposureSeconds) {
+        if (this._pendingCompleteTimer === null && gp.hazardExposureSeconds >= gp.maxHazardExposureSeconds) {
           this.triggerGameOver(
             `Thermal integrity overload in ${bp.code}: planimeter rig remained inside a steam hazard zone for over ${gp.maxHazardExposureSeconds.toFixed(1)}s.`
           );
@@ -6566,8 +6623,8 @@
         this.hud.updateLiveGameplayHUD(this.levelState);
       }
 
-      // Check eruption limit failure condition (skipped in tutorial basins where eruptions are disabled)
-      if (!ec.eruptionsDisabled && gp.eruptionCount > bp.objective.maxEruptionsAllowed) {
+      // Check eruption limit failure condition (skipped in tutorial basins or pending win completion)
+      if (this._pendingCompleteTimer === null && !ec.eruptionsDisabled && gp.eruptionCount > bp.objective.maxEruptionsAllowed) {
         this.triggerGameOver(
           `Exceeded maximum safe eruption limit (${bp.objective.maxEruptionsAllowed}) for ${bp.code}.`
         );

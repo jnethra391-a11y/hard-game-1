@@ -1,11 +1,17 @@
 {
-  "engine": "WebAudioProceduralStub",
-  "notes": "Audio cue registry for Geyser Planimeter. Replace or augment with .ogg/.wav files in audio/ as gameplay is implemented.",
+  "engine": "WebAudioSynthesizer",
+  "notes": "Audio cue registry for Geyser Planimeter synthesized via Web Audio API in AudioSystem.",
   "cues": {
-    "ambient_basin": { "type": "noise_loop", "gain": 0.08 },
-    "geyser_rumble": { "type": "low_osc", "freq": 58, "duration": 0.6 },
-    "steam_hiss": { "type": "filtered_noise", "duration": 0.4 },
-    "rig_ping": { "type": "sine_ping", "freq": 660, "duration": 0.14 },
-    "boundary_trace": { "type": "triangle_step", "freq": 440, "duration": 0.08 }
+    "ambient_basin": { "type": "triangle_drone", "freq": 52, "gain": 0.028 },
+    "move_step": { "type": "sine_step", "freq": 280, "duration": 0.055 },
+    "wheel_turn": { "type": "triangle_chirp", "freq": 460, "duration": 0.08 },
+    "boundary_trace": { "type": "sine_blip", "freq": 620, "duration": 0.06 },
+    "dash_burst": { "type": "sawtooth_sweep", "freq": 240, "duration": 0.18 },
+    "capture_success": { "type": "triad_chime", "freq": 494, "duration": 0.22 },
+    "invalid_capture": { "type": "sawtooth_alert", "freq": 300, "duration": 0.18 },
+    "battery_warning": { "type": "square_double", "freq": 760, "duration": 0.11 },
+    "eruption_warning": { "type": "triangle_sonar", "freq": 440, "duration": 0.16 },
+    "active_eruption": { "type": "rumble_bandpass_noise", "freq": 88, "duration": 0.48 },
+    "level_complete": { "type": "fanfare_arpeggio", "freq": 440, "duration": 0.45 }
   }
 }
