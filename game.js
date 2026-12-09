@@ -530,6 +530,7 @@
     constructor(gridConfig) {
       this.cols = gridConfig.cols;
       this.rows = gridConfig.rows;
+      this.seed = gridConfig.seed || 0;
       this.cellSize = gridConfig.cellSize || ENGINE_CONFIG.tileSize;
       this.cellAreaSqMeters =
         gridConfig.cellAreaSqMeters || ENGINE_CONFIG.tileAreaSqMeters;
@@ -2445,6 +2446,10 @@
           eruptionPressure: bp.eruptionConfig.basePressureKpa,
           peakPressureObserved: bp.eruptionConfig.basePressureKpa,
           eruptionCount: 0,
+          hazardExposureSeconds: 0,
+          maxHazardExposureSeconds: 3.2,
+          batteryOutageSeconds: 0,
+          maxBatteryOutageSeconds: 2.2,
           outcomeReason: "",
         },
         eruptionState: {
@@ -2869,7 +2874,13 @@
 
     getDashCost(levelState) {
       if (!levelState) return 8;
-      return levelState.blueprint.dashConfig?.batteryCost ?? 8;
+      const sel = levelState.gameplay?.selectedDashBattery || "B";
+      const bc = levelState.blueprint.batteryConfig;
+      const dc = levelState.blueprint.dashConfig;
+      if (sel === "A") {
+        return bc?.dashCostA ?? dc?.batteryCost ?? 4;
+      }
+      return dc?.batteryCost ?? bc?.dashCostB ?? 8;
     }
 
     canAffordDash(levelState) {
@@ -2939,7 +2950,7 @@
       const dc = levelState.blueprint.dashConfig;
       const which = gp.selectedDashBattery === "A" ? "A" : "B";
       const key = which === "A" ? "batteryA" : "batteryB";
-      const cost = dc.batteryCost;
+      const cost = this.getDashCost(levelState);
 
       gp[key] = Math.max(0, gp[key] - cost);
       this.dashCooldownMax = dc.cooldownSeconds || 0.6;
@@ -5524,12 +5535,13 @@
       const cdMax = Math.max(0.1, this.engine.playerRig.dashCooldownMax);
       const onCooldown = cdLeft > 0;
 
+      const dashCostNow = this.engine.playerRig.getDashCost(levelState);
       if (this.el.hudDashCooldown) {
         this.el.hudDashCooldown.textContent = onCooldown ? `${cdLeft.toFixed(1)}s` : "Ready";
         this.el.hudDashCooldown.className = onCooldown ? "dash-cd-wait" : "dash-cd-ready";
       }
       if (this.el.hudDashBatCost) {
-        this.el.hudDashBatCost.textContent = `Cost: ${levelState.blueprint.dashConfig.batteryCost} ${selBat}`;
+        this.el.hudDashBatCost.textContent = `Cost: ${dashCostNow} ${selBat}`;
       }
 
       if (this.el.dashActionBtn && this.el.dashActionLabel && this.el.dashCooldownBar) {
@@ -5541,7 +5553,7 @@
           ? `DASH ⚡ LOW BAT ${selBat}`
           : onCooldown
           ? `COOLDOWN ${cdLeft.toFixed(1)}s`
-          : `DASH ⚡ (-${levelState.blueprint.dashConfig.batteryCost} ${selBat})`;
+          : `DASH ⚡ (-${dashCostNow} ${selBat})`;
       }
 
       if (this.el.dashModeBtn) {
@@ -6498,17 +6510,53 @@
         }
       }
 
-      // Battery recharge: rapid recharge inside Safe zones; gentle idle/normal trickle when not dashing
+      // Battery recharge: rapid recharge inside Safe zones; gentle trickle unless BOTH reserves are 0 outside Safe Zone
       const rigCellState = grid.getCellState(this.playerRig.col, this.playerRig.row);
       const inSafeZone = rigCellState === CELL_STATES.SAFE_ZONE;
+      const bothEmpty = gp.batteryA < 1 && gp.batteryB < 1;
+
       if (inSafeZone) {
         gp.batteryA = Math.min(gp.maxBatteryA, gp.batteryA + bc.regenRateA * 3.0 * dt);
         gp.batteryB = Math.min(gp.maxBatteryB, gp.batteryB + bc.regenRateB * 3.0 * dt);
-      } else if (!this.playerRig.isCurrentStepDash) {
-        if (!this.playerRig.isMoving) {
-          gp.batteryA = Math.min(gp.maxBatteryA, gp.batteryA + bc.regenRateA * 0.45 * dt);
+        gp.batteryOutageSeconds = 0;
+      } else if (bothEmpty && !ec.eruptionsDisabled) {
+        gp.batteryOutageSeconds += dt;
+        if (gp.batteryOutageSeconds >= gp.maxBatteryOutageSeconds) {
+          this.triggerGameOver(
+            `Reserve depletion in ${bp.code}: both Battery A and Battery B dropped to 0 energy outside a Safe Zone.`
+          );
+          return;
         }
-        gp.batteryB = Math.min(gp.maxBatteryB, gp.batteryB + bc.regenRateB * 0.35 * dt);
+      } else {
+        gp.batteryOutageSeconds = Math.max(0, gp.batteryOutageSeconds - dt * 1.5);
+        if (!this.playerRig.isCurrentStepDash) {
+          if (!this.playerRig.isMoving) {
+            gp.batteryA = Math.min(gp.maxBatteryA, gp.batteryA + bc.regenRateA * 0.45 * dt);
+          }
+          gp.batteryB = Math.min(gp.maxBatteryB, gp.batteryB + bc.regenRateB * 0.35 * dt);
+        }
+      }
+
+      // Thermal Hazard Exposure Lose Condition (skipped in Level 1 tutorial)
+      if (!ec.eruptionsDisabled && rigCellState === CELL_STATES.HAZARD_ZONE) {
+        const prevWarned = gp.hazardExposureSeconds >= 1.1;
+        gp.hazardExposureSeconds += dt;
+        if (!prevWarned && gp.hazardExposureSeconds >= 1.1) {
+          const left = Math.max(0, gp.maxHazardExposureSeconds - gp.hazardExposureSeconds);
+          this.hud.showTraceFeedback(
+            `THERMAL HAZARD: Exit hazard zone immediately! (${left.toFixed(1)}s shielding left)`,
+            "error"
+          );
+          this.audio.playBatteryWarning();
+        }
+        if (gp.hazardExposureSeconds >= gp.maxHazardExposureSeconds) {
+          this.triggerGameOver(
+            `Thermal integrity overload in ${bp.code}: planimeter rig remained inside a steam hazard zone for over ${gp.maxHazardExposureSeconds.toFixed(1)}s.`
+          );
+          return;
+        }
+      } else {
+        gp.hazardExposureSeconds = Math.max(0, gp.hazardExposureSeconds - dt * 1.8);
       }
 
       this.steam.update(dt, this.levelState, gp.elapsedSeconds);
