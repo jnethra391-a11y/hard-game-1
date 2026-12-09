@@ -1,0 +1,11 @@
+{
+  "engine": "WebAudioProceduralStub",
+  "notes": "Audio cue registry for Geyser Planimeter. Replace or augment with .ogg/.wav files in audio/ as gameplay is implemented.",
+  "cues": {
+    "ambient_basin": { "type": "noise_loop", "gain": 0.08 },
+    "geyser_rumble": { "type": "low_osc", "freq": 58, "duration": 0.6 },
+    "steam_hiss": { "type": "filtered_noise", "duration": 0.4 },
+    "rig_ping": { "type": "sine_ping", "freq": 660, "duration": 0.14 },
+    "boundary_trace": { "type": "triangle_step", "freq": 440, "duration": 0.08 }
+  }
+}

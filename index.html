@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Geyser Planimeter — Geothermal Strategy Engine</title>
+  <link rel="icon" type="image/svg+xml" href="assets/emblem.svg" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Telemetry & Level Control Bar -->
+    <header class="hud-header">
+      <div class="brand">
+        <img src="assets/emblem.svg" alt="Geyser Planimeter Emblem" class="brand-emblem" />
+        <div class="brand-text">
+          <h1>Geyser Planimeter</h1>
+          <span class="subtitle">Geothermal Basin Survey &amp; Territory Strategy</span>
+        </div>
+      </div>
+
+      <div class="level-toolbar" aria-label="Level Selection">
+        <label for="levelSelect" class="toolbar-label">Basin Sector</label>
+        <button id="prevLevelBtn" class="btn-icon" type="button" title="Previous Level" aria-label="Previous Level">&lsaquo;</button>
+        <select id="levelSelect" class="level-select" aria-label="Select Level (1-10)"></select>
+        <button id="nextLevelBtn" class="btn-icon" type="button" title="Next Level" aria-label="Next Level">&rsaquo;</button>
+      </div>
+
+      <div class="hud-controls">
+        <button id="toggleGridBtn" class="btn-toggle active" type="button" aria-pressed="true">Grid</button>
+        <button id="toggleBoundsBtn" class="btn-toggle active" type="button" aria-pressed="true">Boundaries</button>
+        <button id="toggleAudioBtn" class="btn-toggle" type="button" aria-pressed="false">Audio: Muted</button>
+        <button id="resetViewBtn" class="btn-secondary" type="button">Reset View</button>
+      </div>
+    </header>
+
+    <!-- Main Stage: Canvas Viewport + Survey Inspector -->
+    <main class="stage">
+      <section class="canvas-viewport" aria-label="Geothermal Basin Canvas">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Floating Corner Readouts -->
+        <div class="viewport-badge top-left" id="sectorBadge">
+          <span class="pulse-dot"></span>
+          <span id="sectorStatusText">Initializing Basin...</span>
+        </div>
+
+        <div class="viewport-badge bottom-left" id="coordsBadge">
+          Tile: <strong id="hoverTileText">--,--</strong>
+          <span class="divider">|</span>
+          Terrain: <strong id="hoverTerrainText">Outside Grid</strong>
+        </div>
+
+        <div class="viewport-badge bottom-right">
+          <span>Scroll: Zoom</span>
+          <span class="divider">|</span>
+          <span>Drag: Pan</span>
+        </div>
+      </section>
+
+      <aside class="inspector-panel" aria-label="Basin Telemetry & Legend">
+        <div class="panel-card">
+          <div class="card-header">
+            <h2>Sector Brief</h2>
+            <span class="pill" id="levelIndexPill">LVL 01/10</span>
+          </div>
+          <h3 id="levelTitle" class="level-title">Basin Loading...</h3>
+          <p id="levelDescription" class="level-description"></p>
+          <dl class="metrics-grid" id="levelMetrics">
+            <div class="metric">
+              <dt>Grid Size</dt>
+              <dd id="metricGrid">--</dd>
+            </div>
+            <div class="metric">
+              <dt>Geysers</dt>
+              <dd id="metricGeysers">--</dd>
+            </div>
+            <div class="metric">
+              <dt>Steam Vents</dt>
+              <dd id="metricVents">--</dd>
+            </div>
+            <div class="metric">
+              <dt>Planimeter Rigs</dt>
+              <dd id="metricRigs">--</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="panel-card">
+          <div class="card-header">
+            <h2>Basin Legend</h2>
+          </div>
+          <ul class="legend-list">
+            <li><span class="swatch geyser"></span>Active Geyser (Thermal Core)</li>
+            <li><span class="swatch vent"></span>Steam Vent (Fumarole)</li>
+            <li><span class="swatch rig"></span>Planimeter Rig (Survey Anchor)</li>
+            <li><span class="swatch boundary"></span>Territory Boundary Loop</li>
+          </ul>
+          <hr class="panel-divider" />
+          <ul class="legend-list terrain-legend">
+            <li><span class="tile-swatch sinter"></span>Silica Sinter</li>
+            <li><span class="tile-swatch basalt"></span>Fractured Basalt</li>
+            <li><span class="tile-swatch sulfur"></span>Sulfur Crust</li>
+            <li><span class="tile-swatch pool"></span>Mineral Pool</li>
+            <li><span class="tile-swatch thin"></span>Thin Thermal Crust</li>
+          </ul>
+        </div>
+
+        <div class="panel-card status-card">
+          <div class="card-header">
+            <h2>Engine State</h2>
+          </div>
+          <p class="engine-note">
+            Canvas renderer, asset registry, and 10-level geothermal basin architecture are active.
+            Full strategy mechanics (rig deployment, loop closing, and thermal pressure rules) are staged for future implementation.
+          </p>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

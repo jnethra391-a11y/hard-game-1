@@ -1,0 +1,11 @@
+{
+  "name": "Geothermal Basin Tileset",
+  "tileSize": 48,
+  "terrainTypes": {
+    "sinter": { "label": "Silica Sinter", "base": "#2b333e", "accent": "#3b4654" },
+    "basalt": { "label": "Fractured Basalt", "base": "#1e242d", "accent": "#2c3440" },
+    "sulfur": { "label": "Sulfur Crust", "base": "#4a4326", "accent": "#6b5e2e" },
+    "mineralPool": { "label": "Mineral Pool", "base": "#154c66", "accent": "#227499" },
+    "crustThin": { "label": "Thin Crust", "base": "#3b2c2a", "accent": "#5c3d35" }
+  }
+}
