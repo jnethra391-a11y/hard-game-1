@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Geyser Planimeter — Geothermal Strategy Environment</title>
+  <title>Geyser Planimeter — Geothermal Strategy Game</title>
   <link rel="icon" type="image/svg+xml" href="assets/emblem.svg" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Header & Level Controls -->
+    <!-- Top Header & State Controls -->
     <header class="hud-header">
       <div class="brand">
         <img src="assets/emblem.svg" alt="Geyser Planimeter Emblem" class="brand-emblem" />
@@ -19,11 +19,14 @@
         </div>
       </div>
 
-      <div class="level-toolbar" aria-label="Level Selection">
-        <span class="toolbar-label">Level</span>
-        <button id="prevLevelBtn" class="btn-icon" type="button" title="Previous Level" aria-label="Previous Level">&lsaquo;</button>
-        <select id="levelSelect" class="level-select" aria-label="Select Level (1-10)"></select>
-        <button id="nextLevelBtn" class="btn-icon" type="button" title="Next Level" aria-label="Next Level">&rsaquo;</button>
+      <div class="level-toolbar" aria-label="Level & State Navigation">
+        <button id="menuNavBtn" class="btn-secondary" type="button">Main Menu</button>
+        <button id="levelSelectNavBtn" class="btn-secondary" type="button">Levels</button>
+        <span class="toolbar-divider"></span>
+        <button id="pauseResumeBtn" class="btn-secondary" type="button" disabled>Pause</button>
+        <button id="restartBtn" class="btn-secondary" type="button" disabled>Restart</button>
+        <button id="completeTriggerBtn" class="btn-accent" type="button" disabled>Complete</button>
+        <button id="gameOverTriggerBtn" class="btn-danger" type="button" disabled>Overload</button>
       </div>
 
       <div class="hud-controls">
@@ -95,9 +98,18 @@
       <section class="canvas-viewport" id="canvasViewport" aria-label="Geothermal Basin Canvas">
         <canvas id="gameCanvas"></canvas>
 
+        <!-- Corner Telemetry Badges -->
         <div class="viewport-badge top-left" id="sectorBadge">
-          <span class="pulse-dot"></span>
+          <span class="pulse-dot" id="statePulseDot"></span>
+          <span id="stateBadgeText">Loading</span>
+          <span class="divider">|</span>
           <span id="sectorStatusText">Initializing Basin...</span>
+        </div>
+
+        <div class="viewport-badge top-right" id="timerBadge">
+          Time: <strong id="hudTimerText">00:00</strong>
+          <span class="divider">|</span>
+          Eruptions: <strong id="hudEruptionCount">0</strong>
         </div>
 
         <div class="viewport-badge bottom-left" id="coordsBadge">
@@ -111,16 +123,121 @@
           <span class="divider">|</span>
           <span>Drag: Pan</span>
         </div>
+
+        <!-- Centralized Game State Overlays -->
+        <div class="state-overlay active" id="stateOverlayLayer" role="dialog" aria-modal="true">
+          <!-- 1. Loading -->
+          <div class="overlay-card hidden" id="panelLoading">
+            <span class="pill">SYSTEM BOOT</span>
+            <h2>Initializing Geothermal Basin</h2>
+            <p class="overlay-desc">Loading sprite registries, grid geometry, and 10-sector telemetry profiles...</p>
+            <div class="loading-bar-track">
+              <div class="loading-bar-fill"></div>
+            </div>
+          </div>
+
+          <!-- 2. Main Menu -->
+          <div class="overlay-card hidden" id="panelMainMenu">
+            <span class="pill">GEOTHERMAL STRATEGY</span>
+            <h2>Geyser Planimeter</h2>
+            <p class="overlay-desc">
+              Survey volatile geothermal basins, balance dual battery reserves, and enclose territory loops around active geyser vents before eruption pressure spikes.
+            </p>
+            <div class="overlay-actions">
+              <button id="mainStartBtn" class="btn-primary" type="button">Quick Deploy (Level 1)</button>
+              <button id="mainLevelsBtn" class="btn-secondary-lg" type="button">Select Sector (1–10)</button>
+            </div>
+          </div>
+
+          <!-- 3. Level Selection -->
+          <div class="overlay-card overlay-wide hidden" id="panelLevelSelect">
+            <div class="overlay-header-row">
+              <div>
+                <span class="pill">10 SECTORS</span>
+                <h2>Basin Sector Selection</h2>
+              </div>
+              <button id="levelSelectBackBtn" class="btn-secondary" type="button">Back to Menu</button>
+            </div>
+            <div class="level-grid" id="levelCardsGrid"></div>
+          </div>
+
+          <!-- 4. Ready -->
+          <div class="overlay-card hidden" id="panelReady">
+            <span class="pill" id="readySectorPill">SEC-01 • READY</span>
+            <h2 id="readyLevelTitle">Upper Sinter Terrace</h2>
+            <p class="overlay-desc" id="readyObjectiveDesc"></p>
+            <dl class="overlay-stats" id="readyStatsGrid">
+              <div><dt>Grid Layout</dt><dd id="readyGridStat">--</dd></div>
+              <div><dt>Target Territory</dt><dd id="readyTargetStat">--</dd></div>
+              <div><dt>Battery A / B</dt><dd id="readyBatteryStat">--</dd></div>
+              <div><dt>Geysers / Cycle</dt><dd id="readyEruptionStat">--</dd></div>
+            </dl>
+            <div class="overlay-actions">
+              <button id="readyStartBtn" class="btn-primary" type="button">Start Level</button>
+              <button id="readyLevelsBtn" class="btn-secondary-lg" type="button">Change Level</button>
+            </div>
+          </div>
+
+          <!-- 5. Paused -->
+          <div class="overlay-card hidden" id="panelPaused">
+            <span class="pill">SIMULATION PAUSED</span>
+            <h2 id="pausedLevelTitle">Upper Sinter Terrace</h2>
+            <p class="overlay-desc">Basin timers, geyser pressure cycles, and battery telemetry are suspended.</p>
+            <div class="overlay-actions vertical">
+              <button id="pausedResumeBtn" class="btn-primary" type="button">Resume Level</button>
+              <button id="pausedRestartBtn" class="btn-secondary-lg" type="button">Restart Level</button>
+              <button id="pausedLevelsBtn" class="btn-secondary-lg" type="button">Level Selection</button>
+              <button id="pausedMenuBtn" class="btn-secondary-lg" type="button">Main Menu</button>
+            </div>
+          </div>
+
+          <!-- 6. Level Complete -->
+          <div class="overlay-card hidden" id="panelLevelComplete">
+            <span class="pill pill-success">SURVEY COMPLETE</span>
+            <h2 id="completeLevelTitle">Sector Stabilized</h2>
+            <p class="overlay-desc" id="completeSummaryText"></p>
+            <dl class="overlay-stats">
+              <div><dt>Captured Area</dt><dd id="completeCapturedStat">--</dd></div>
+              <div><dt>Time Elapsed</dt><dd id="completeTimeStat">--</dd></div>
+              <div><dt>Battery A / B</dt><dd id="completeBatteryStat">--</dd></div>
+              <div><dt>Peak Pressure</dt><dd id="completePressureStat">--</dd></div>
+            </dl>
+            <div class="overlay-actions">
+              <button id="completeNextBtn" class="btn-primary" type="button">Next Level</button>
+              <button id="completeReplayBtn" class="btn-secondary-lg" type="button">Restart</button>
+              <button id="completeLevelsBtn" class="btn-secondary-lg" type="button">Levels</button>
+            </div>
+          </div>
+
+          <!-- 7. Game Over -->
+          <div class="overlay-card hidden" id="panelGameOver">
+            <span class="pill pill-danger">CONTAINMENT FAILURE</span>
+            <h2 id="gameOverTitle">Game Over</h2>
+            <p class="overlay-desc" id="gameOverReason"></p>
+            <dl class="overlay-stats">
+              <div><dt>Sector</dt><dd id="gameOverSectorStat">--</dd></div>
+              <div><dt>Captured Area</dt><dd id="gameOverCapturedStat">--</dd></div>
+              <div><dt>Peak Pressure</dt><dd id="gameOverPressureStat">--</dd></div>
+              <div><dt>Eruptions</dt><dd id="gameOverEruptionsStat">--</dd></div>
+            </dl>
+            <div class="overlay-actions">
+              <button id="gameOverRetryBtn" class="btn-primary" type="button">Restart Level</button>
+              <button id="gameOverLevelsBtn" class="btn-secondary-lg" type="button">Level Selection</button>
+              <button id="gameOverMenuBtn" class="btn-secondary-lg" type="button">Main Menu</button>
+            </div>
+          </div>
+        </div>
       </section>
 
       <aside class="inspector-panel" aria-label="Basin Telemetry & Legend">
         <div class="panel-card">
           <div class="card-header">
-            <h2>Sector Brief</h2>
+            <h2>Sector Objective</h2>
             <span class="pill" id="sectorCodePill">SEC-01</span>
           </div>
           <h3 id="levelTitle" class="level-title">Basin Loading...</h3>
           <p id="levelDescription" class="level-description"></p>
+          <div class="objective-box" id="objectiveSummaryText">Target: 85.0 m²</div>
           <dl class="metrics-grid" id="levelMetrics">
             <div class="metric">
               <dt>Grid Size</dt>
@@ -131,20 +248,20 @@
               <dd id="metricGeysers">--</dd>
             </div>
             <div class="metric">
-              <dt>Hot Springs</dt>
-              <dd id="metricSprings">--</dd>
+              <dt>Eruption Cycle</dt>
+              <dd id="metricCycle">--</dd>
+            </div>
+            <div class="metric">
+              <dt>Critical Limit</dt>
+              <dd id="metricCritical">--</dd>
             </div>
             <div class="metric">
               <dt>Planimeters</dt>
               <dd id="metricRigs">--</dd>
             </div>
             <div class="metric">
-              <dt>Basalt Rocks</dt>
-              <dd id="metricRocks">--</dd>
-            </div>
-            <div class="metric">
-              <dt>Hazard Markers</dt>
-              <dd id="metricWarnings">--</dd>
+              <dt>Hot Springs</dt>
+              <dd id="metricSprings">--</dd>
             </div>
           </dl>
         </div>

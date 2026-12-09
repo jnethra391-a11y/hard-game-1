@@ -1,22 +1,67 @@
 /**
- * Geyser Planimeter — 2D Canvas Environment & Strategy HUD
- * ---------------------------------------------------------
- * Renders a responsive geothermal geyser basin featuring:
- *  - Grid-based terrain (silica sinter, basalt, sulfur crust, thin crust)
- *  - Geothermal rocks & hot springs
- *  - Geyser vents & drifting volumetric steam clouds
- *  - Territory boundaries with captured area calculation (m²)
- *  - Planimeter machines & geothermal warning markers
- *  - HUD telemetry (Level, Captured Territory, Target Area, Battery A/B, Pressure)
- *  - Modular 10-level architecture (complete gameplay deferred)
+ * Geyser Planimeter — Centralized Game State & 10-Level Geothermal Engine
+ * -------------------------------------------------------------------------
+ * Supports 8 centralized game states:
+ *   Loading | Main menu | Level selection | Ready | Playing | Paused | Level complete | Game over
+ *
+ * Provides explicit lifecycle methods:
+ *   startLevel(), pauseGame(), resumeGame(), restartLevel(), completeLevel()
+ *   plus triggerGameOver(), prepareLevel(), openLevelSelection(), openMainMenu()
+ *
+ * Each of the 10 levels defines independent objectives, grid layouts,
+ * battery settings, geyser locations, and eruption configurations.
  */
 
 (() => {
   "use strict";
 
   /* =========================================================================
-   * 1. Engine Constants & Terrain Palette
+   * 1. Centralized States & Engine Constants
    * ========================================================================= */
+  const GAME_STATES = Object.freeze({
+    LOADING: "Loading",
+    MAIN_MENU: "Main menu",
+    LEVEL_SELECTION: "Level selection",
+    READY: "Ready",
+    PLAYING: "Playing",
+    PAUSED: "Paused",
+    LEVEL_COMPLETE: "Level complete",
+    GAME_OVER: "Game over",
+  });
+
+  const VALID_TRANSITIONS = Object.freeze({
+    [GAME_STATES.LOADING]: [GAME_STATES.MAIN_MENU],
+    [GAME_STATES.MAIN_MENU]: [GAME_STATES.LEVEL_SELECTION, GAME_STATES.READY, GAME_STATES.PLAYING],
+    [GAME_STATES.LEVEL_SELECTION]: [GAME_STATES.MAIN_MENU, GAME_STATES.READY],
+    [GAME_STATES.READY]: [GAME_STATES.PLAYING, GAME_STATES.LEVEL_SELECTION, GAME_STATES.MAIN_MENU],
+    [GAME_STATES.PLAYING]: [
+      GAME_STATES.PAUSED,
+      GAME_STATES.PLAYING, // restartLevel
+      GAME_STATES.LEVEL_COMPLETE,
+      GAME_STATES.GAME_OVER,
+      GAME_STATES.LEVEL_SELECTION,
+      GAME_STATES.MAIN_MENU,
+    ],
+    [GAME_STATES.PAUSED]: [
+      GAME_STATES.PLAYING,
+      GAME_STATES.READY,
+      GAME_STATES.LEVEL_SELECTION,
+      GAME_STATES.MAIN_MENU,
+    ],
+    [GAME_STATES.LEVEL_COMPLETE]: [
+      GAME_STATES.READY,
+      GAME_STATES.PLAYING,
+      GAME_STATES.LEVEL_SELECTION,
+      GAME_STATES.MAIN_MENU,
+    ],
+    [GAME_STATES.GAME_OVER]: [
+      GAME_STATES.READY,
+      GAME_STATES.PLAYING,
+      GAME_STATES.LEVEL_SELECTION,
+      GAME_STATES.MAIN_MENU,
+    ],
+  });
+
   const TERRAIN_TYPES = Object.freeze({
     sinter: {
       id: "sinter",
@@ -57,15 +102,62 @@
 
   const ENGINE_CONFIG = Object.freeze({
     tileSize: 54,
-    tileAreaSqMeters: 2.5, // Each grid cell = 2.5 m²
+    tileAreaSqMeters: 2.5,
     minZoom: 0.45,
     maxZoom: 2.6,
     maxParticles: 280,
-    maxPressureKpa: 320,
+    maxPressureKpa: 340,
   });
 
   /* =========================================================================
-   * 2. Asset Manager (Loads SVG sprites/ safely with Canvas fallbacks)
+   * 2. Centralized Game State Manager
+   * ========================================================================= */
+  class GameStateManager {
+    constructor(initialState = GAME_STATES.LOADING) {
+      this.currentState = initialState;
+      this.previousState = null;
+      this.context = {};
+      this.listeners = new Set();
+    }
+
+    getState() {
+      return this.currentState;
+    }
+
+    is(state) {
+      return this.currentState === state;
+    }
+
+    canTransition(nextState) {
+      const allowed = VALID_TRANSITIONS[this.currentState] || [];
+      return allowed.includes(nextState);
+    }
+
+    setState(nextState, context = {}) {
+      if (!Object.values(GAME_STATES).includes(nextState)) {
+        throw new Error(`Unknown game state: ${nextState}`);
+      }
+      if (this.currentState !== nextState && !this.canTransition(nextState)) {
+        console.warn(`Blocked invalid transition: ${this.currentState} -> ${nextState}`);
+        return false;
+      }
+      this.previousState = this.currentState;
+      this.currentState = nextState;
+      this.context = { ...context };
+      for (const listener of this.listeners) {
+        listener(this.currentState, this.previousState, this.context);
+      }
+      return true;
+    }
+
+    subscribe(listener) {
+      this.listeners.add(listener);
+      return () => this.listeners.delete(listener);
+    }
+  }
+
+  /* =========================================================================
+   * 3. Asset Manager & Audio System
    * ========================================================================= */
   class AssetManager {
     constructor() {
@@ -81,9 +173,7 @@
 
     loadAll() {
       return Promise.all(
-        Object.entries(this.manifest).map(([key, src]) =>
-          this._loadImage(key, src)
-        )
+        Object.entries(this.manifest).map(([key, src]) => this._loadImage(key, src))
       );
     }
 
@@ -104,9 +194,6 @@
     }
   }
 
-  /* =========================================================================
-   * 3. Audio System (Web Audio API Stub)
-   * ========================================================================= */
   class AudioSystem {
     constructor() {
       this.ctx = null;
@@ -173,7 +260,7 @@
   }
 
   /* =========================================================================
-   * 4. Geometry & Seeded Terrain Grid
+   * 4. Geometry & Grid Terrain
    * ========================================================================= */
   function createSeededRng(seed) {
     let state = seed >>> 0;
@@ -195,11 +282,11 @@
   }
 
   class BasinGrid {
-    constructor(cols, rows, seed, patches = []) {
-      this.cols = cols;
-      this.rows = rows;
+    constructor(gridConfig) {
+      this.cols = gridConfig.cols;
+      this.rows = gridConfig.rows;
       this.tiles = [];
-      this._generate(seed, patches);
+      this._generate(gridConfig.seed, gridConfig.patches || []);
     }
 
     _generate(seed, patches) {
@@ -218,13 +305,7 @@
           } else if (n < 0.38) {
             type = "thin";
           }
-          return {
-            x,
-            y,
-            type,
-            variation: rng(),
-            grainAngle: rng() * Math.PI * 2,
-          };
+          return { x, y, type, variation: rng() };
         })
       );
 
@@ -268,7 +349,7 @@
   }
 
   /* =========================================================================
-   * 5. Modular 10-Level Blueprints
+   * 5. Independent 10-Level Blueprints
    * ========================================================================= */
   const LEVEL_BLUEPRINTS = [
     {
@@ -277,29 +358,39 @@
       name: "Upper Sinter Terrace",
       description:
         "A stable silica terrace with gentle thermal springs and starter planimeter anchors.",
-      cols: 14,
-      rows: 10,
-      seed: 1041,
-      targetArea: 85.0,
-      batteryA: 94,
-      batteryB: 88,
-      basePressure: 118,
-      patches: [
-        { shape: "ellipse", type: "pool", cx: 4, cy: 5, rx: 1.9, ry: 1.5 },
-        { shape: "ellipse", type: "sulfur", cx: 10, cy: 3, rx: 2.1, ry: 1.5 },
+      objective: {
+        targetAreaSqMeters: 85.0,
+        maxEruptionsAllowed: 6,
+        summary: "Capture 85.0 m² across the silica shelf while keeping eruptions below 6.",
+      },
+      gridConfig: {
+        cols: 14,
+        rows: 10,
+        seed: 1041,
+        patches: [
+          { shape: "ellipse", type: "pool", cx: 4, cy: 5, rx: 1.9, ry: 1.5 },
+          { shape: "ellipse", type: "sulfur", cx: 10, cy: 3, rx: 2.1, ry: 1.5 },
+        ],
+      },
+      batteryConfig: { initialA: 100, maxA: 100, drainRateA: 0.18, initialB: 100, maxB: 100, drainRateB: 0.15 },
+      geyserLocations: [
+        { col: 4, row: 5, name: "Old Beacon", pressure: 1.0, phase: 0.2 },
+        { col: 10, row: 6, name: "East Spout", pressure: 0.85, phase: 2.1 },
       ],
-      hotSprings: [
-        { col: 4.2, row: 5.1, rx: 1.75, ry: 1.35, label: "Blue Pool" },
-      ],
+      eruptionConfig: {
+        cycleSeconds: 16,
+        warningSeconds: 3.5,
+        eruptionSeconds: 2.5,
+        basePressureKpa: 105,
+        peakPressureKpa: 190,
+        criticalThresholdKpa: 280,
+      },
+      hotSprings: [{ col: 4.2, row: 5.1, rx: 1.75, ry: 1.35, label: "Blue Pool" }],
       rocks: [
         { col: 1.5, row: 1.6, scale: 0.95, rot: 0.3 },
         { col: 11.4, row: 2.3, scale: 1.1, rot: 1.2 },
         { col: 12.2, row: 8.1, scale: 0.85, rot: 2.4 },
         { col: 1.4, row: 8.5, scale: 0.9, rot: -0.6 },
-      ],
-      geysers: [
-        { col: 4, row: 5, name: "Old Beacon", pressure: 1.0, phase: 0.2 },
-        { col: 10, row: 6, name: "East Spout", pressure: 0.85, phase: 2.1 },
       ],
       vents: [
         { col: 2, row: 2, intensity: 0.7 },
@@ -333,18 +424,34 @@
       name: "Twin Cone Basin",
       description:
         "Two mineral hot springs separated by a fractured basalt ridge with opposing planimeter rigs.",
-      cols: 16,
-      rows: 11,
-      seed: 2089,
-      targetArea: 110.0,
-      batteryA: 90,
-      batteryB: 82,
-      basePressure: 142,
-      patches: [
-        { shape: "ellipse", type: "pool", cx: 4, cy: 5, rx: 2.2, ry: 1.9 },
-        { shape: "ellipse", type: "pool", cx: 11, cy: 5, rx: 2.2, ry: 1.9 },
-        { shape: "rect", type: "basalt", x1: 7, y1: 1, x2: 8, y2: 9 },
+      objective: {
+        targetAreaSqMeters: 110.0,
+        maxEruptionsAllowed: 6,
+        summary: "Capture 110.0 m² across both spring basins without exceeding 6 eruptions.",
+      },
+      gridConfig: {
+        cols: 16,
+        rows: 11,
+        seed: 2089,
+        patches: [
+          { shape: "ellipse", type: "pool", cx: 4, cy: 5, rx: 2.2, ry: 1.9 },
+          { shape: "ellipse", type: "pool", cx: 11, cy: 5, rx: 2.2, ry: 1.9 },
+          { shape: "rect", type: "basalt", x1: 7, y1: 1, x2: 8, y2: 9 },
+        ],
+      },
+      batteryConfig: { initialA: 95, maxA: 100, drainRateA: 0.2, initialB: 90, maxB: 100, drainRateB: 0.18 },
+      geyserLocations: [
+        { col: 4, row: 5, name: "West Cone", pressure: 1.1, phase: 0.5 },
+        { col: 11, row: 5, name: "East Cone", pressure: 1.15, phase: 3.1 },
       ],
+      eruptionConfig: {
+        cycleSeconds: 14.5,
+        warningSeconds: 3.2,
+        eruptionSeconds: 2.5,
+        basePressureKpa: 122,
+        peakPressureKpa: 215,
+        criticalThresholdKpa: 285,
+      },
       hotSprings: [
         { col: 4.1, row: 5.2, rx: 2.0, ry: 1.65, label: "West Spring" },
         { col: 11.4, row: 5.3, rx: 2.0, ry: 1.6, label: "East Spring" },
@@ -354,10 +461,6 @@
         { col: 7.6, row: 4.1, scale: 1.0, rot: 1.7 },
         { col: 7.4, row: 7.4, scale: 1.05, rot: -0.9 },
         { col: 14.3, row: 9.2, scale: 0.9, rot: 2.2 },
-      ],
-      geysers: [
-        { col: 4, row: 5, name: "West Cone", pressure: 1.1, phase: 0.5 },
-        { col: 11, row: 5, name: "East Cone", pressure: 1.15, phase: 3.1 },
       ],
       vents: [
         { col: 7, row: 2, intensity: 0.85 },
@@ -393,30 +496,40 @@
       name: "Sulfur Fumarole Field",
       description:
         "Dense sulfur crusts release thick steam clouds across the northern shelf and unstable thin crust.",
-      cols: 16,
-      rows: 12,
-      seed: 3117,
-      targetArea: 135.0,
-      batteryA: 84,
-      batteryB: 79,
-      basePressure: 164,
-      patches: [
-        { shape: "ellipse", type: "sulfur", cx: 8, cy: 5, rx: 5.5, ry: 3.2 },
-        { shape: "ellipse", type: "thin", cx: 5, cy: 8, rx: 2.2, ry: 1.6 },
+      objective: {
+        targetAreaSqMeters: 135.0,
+        maxEruptionsAllowed: 7,
+        summary: "Survey 135.0 m² around the sulfur fumaroles while preserving Battery B above 15%.",
+      },
+      gridConfig: {
+        cols: 16,
+        rows: 12,
+        seed: 3117,
+        patches: [
+          { shape: "ellipse", type: "sulfur", cx: 8, cy: 5, rx: 5.5, ry: 3.2 },
+          { shape: "ellipse", type: "thin", cx: 5, cy: 8, rx: 2.2, ry: 1.6 },
+        ],
+      },
+      batteryConfig: { initialA: 90, maxA: 100, drainRateA: 0.22, initialB: 85, maxB: 100, drainRateB: 0.24 },
+      geyserLocations: [
+        { col: 5, row: 4, name: "Brimstone Jet", pressure: 1.2, phase: 1.0 },
+        { col: 11, row: 7, name: "Ochre Surge", pressure: 0.95, phase: 2.4 },
+        { col: 8, row: 9, name: "South Venturi", pressure: 1.05, phase: 4.2 },
       ],
-      hotSprings: [
-        { col: 11.8, row: 3.2, rx: 1.6, ry: 1.2, label: "Sulfur Pool" },
-      ],
+      eruptionConfig: {
+        cycleSeconds: 13.5,
+        warningSeconds: 3.0,
+        eruptionSeconds: 2.8,
+        basePressureKpa: 136,
+        peakPressureKpa: 235,
+        criticalThresholdKpa: 290,
+      },
+      hotSprings: [{ col: 11.8, row: 3.2, rx: 1.6, ry: 1.2, label: "Sulfur Pool" }],
       rocks: [
         { col: 1.8, row: 2.1, scale: 1.0, rot: 0.5 },
         { col: 14.2, row: 2.0, scale: 1.15, rot: 1.9 },
         { col: 3.1, row: 10.2, scale: 0.9, rot: -0.4 },
         { col: 10.2, row: 10.4, scale: 1.05, rot: 2.7 },
-      ],
-      geysers: [
-        { col: 5, row: 4, name: "Brimstone Jet", pressure: 1.2, phase: 1.0 },
-        { col: 11, row: 7, name: "Ochre Surge", pressure: 0.95, phase: 2.4 },
-        { col: 8, row: 9, name: "South Venturi", pressure: 1.05, phase: 4.2 },
       ],
       vents: [
         { col: 3, row: 3, intensity: 0.95 },
@@ -454,18 +567,35 @@
       name: "Obsidian Divide",
       description:
         "A jagged basalt fault bisects the basin, requiring dual-battery triangulation across thin thermal bridges.",
-      cols: 18,
-      rows: 12,
-      seed: 4219,
-      targetArea: 165.0,
-      batteryA: 78,
-      batteryB: 91,
-      basePressure: 182,
-      patches: [
-        { shape: "rect", type: "basalt", x1: 0, y1: 5, x2: 17, y2: 6 },
-        { shape: "rect", type: "thin", x1: 7, y1: 4, x2: 10, y2: 7 },
-        { shape: "ellipse", type: "pool", cx: 13, cy: 3, rx: 2.0, ry: 1.4 },
+      objective: {
+        targetAreaSqMeters: 165.0,
+        maxEruptionsAllowed: 7,
+        summary: "Maintain dual claims totaling 165.0 m² across the central obsidian fault.",
+      },
+      gridConfig: {
+        cols: 18,
+        rows: 12,
+        seed: 4219,
+        patches: [
+          { shape: "rect", type: "basalt", x1: 0, y1: 5, x2: 17, y2: 6 },
+          { shape: "rect", type: "thin", x1: 7, y1: 4, x2: 10, y2: 7 },
+          { shape: "ellipse", type: "pool", cx: 13, cy: 3, rx: 2.0, ry: 1.4 },
+        ],
+      },
+      batteryConfig: { initialA: 88, maxA: 100, drainRateA: 0.25, initialB: 96, maxB: 100, drainRateB: 0.22 },
+      geyserLocations: [
+        { col: 4, row: 2, name: "North Spire", pressure: 1.1, phase: 0.4 },
+        { col: 13, row: 3, name: "Pool Crown", pressure: 1.25, phase: 1.9 },
+        { col: 9, row: 9, name: "Deep Throat", pressure: 1.15, phase: 3.6 },
       ],
+      eruptionConfig: {
+        cycleSeconds: 12.5,
+        warningSeconds: 2.8,
+        eruptionSeconds: 2.8,
+        basePressureKpa: 148,
+        peakPressureKpa: 248,
+        criticalThresholdKpa: 295,
+      },
       hotSprings: [
         { col: 13.3, row: 3.1, rx: 1.9, ry: 1.35, label: "Basalt Spring" },
         { col: 3.6, row: 9.2, rx: 1.6, ry: 1.2, label: "Lower Pool" },
@@ -475,11 +605,6 @@
         { col: 5.4, row: 5.6, scale: 1.0, rot: 2.1 },
         { col: 13.5, row: 5.4, scale: 1.15, rot: -1.1 },
         { col: 16.0, row: 5.6, scale: 0.95, rot: 0.4 },
-      ],
-      geysers: [
-        { col: 4, row: 2, name: "North Spire", pressure: 1.1, phase: 0.4 },
-        { col: 13, row: 3, name: "Pool Crown", pressure: 1.25, phase: 1.9 },
-        { col: 9, row: 9, name: "Deep Throat", pressure: 1.15, phase: 3.6 },
       ],
       vents: [
         { col: 3, row: 8, intensity: 0.8 },
@@ -527,30 +652,40 @@
       name: "Boiling Emerald Pool",
       description:
         "A vast steaming emerald hot spring ringed by fragile thermal crust and perimeter warning beacons.",
-      cols: 18,
-      rows: 13,
-      seed: 5303,
-      targetArea: 195.0,
-      batteryA: 86,
-      batteryB: 72,
-      basePressure: 205,
-      patches: [
-        { shape: "ellipse", type: "thin", cx: 9, cy: 6, rx: 5.5, ry: 4.0 },
-        { shape: "ellipse", type: "pool", cx: 9, cy: 6, rx: 4.0, ry: 2.8 },
+      objective: {
+        targetAreaSqMeters: 210.0,
+        maxEruptionsAllowed: 8,
+        summary: "Enclose 210.0 m² around the Emerald Lagoon shoreline.",
+      },
+      gridConfig: {
+        cols: 18,
+        rows: 13,
+        seed: 5303,
+        patches: [
+          { shape: "ellipse", type: "thin", cx: 9, cy: 6, rx: 5.5, ry: 4.0 },
+          { shape: "ellipse", type: "pool", cx: 9, cy: 6, rx: 4.0, ry: 2.8 },
+        ],
+      },
+      batteryConfig: { initialA: 92, maxA: 100, drainRateA: 0.26, initialB: 82, maxB: 100, drainRateB: 0.26 },
+      geyserLocations: [
+        { col: 9, row: 6, name: "Emerald Heart", pressure: 1.45, phase: 0.0 },
+        { col: 4, row: 3, name: "Shoreline N", pressure: 0.9, phase: 2.2 },
+        { col: 14, row: 9, name: "Shoreline S", pressure: 0.95, phase: 4.1 },
       ],
-      hotSprings: [
-        { col: 9.0, row: 6.2, rx: 3.9, ry: 2.7, label: "Emerald Lagoon" },
-      ],
+      eruptionConfig: {
+        cycleSeconds: 11.8,
+        warningSeconds: 2.7,
+        eruptionSeconds: 3.0,
+        basePressureKpa: 162,
+        peakPressureKpa: 262,
+        criticalThresholdKpa: 300,
+      },
+      hotSprings: [{ col: 9.0, row: 6.2, rx: 3.9, ry: 2.7, label: "Emerald Lagoon" }],
       rocks: [
         { col: 1.6, row: 6.2, scale: 1.15, rot: 0.4 },
         { col: 16.4, row: 6.1, scale: 1.15, rot: 2.0 },
         { col: 4.5, row: 1.4, scale: 0.9, rot: 1.3 },
         { col: 13.5, row: 11.3, scale: 0.95, rot: -0.8 },
-      ],
-      geysers: [
-        { col: 9, row: 6, name: "Emerald Heart", pressure: 1.45, phase: 0.0 },
-        { col: 4, row: 3, name: "Shoreline N", pressure: 0.9, phase: 2.2 },
-        { col: 14, row: 9, name: "Shoreline S", pressure: 0.95, phase: 4.1 },
       ],
       vents: [
         { col: 5, row: 6, intensity: 0.85 },
@@ -589,19 +724,37 @@
       name: "Prismatic Faultline",
       description:
         "High-pressure geyser vents align along a diagonal fracture zone cutting across sulfur and basalt.",
-      cols: 20,
-      rows: 13,
-      seed: 6421,
-      targetArea: 215.0,
-      batteryA: 74,
-      batteryB: 81,
-      basePressure: 224,
-      patches: [
-        { shape: "ellipse", type: "thin", cx: 6, cy: 9, rx: 3.0, ry: 2.0 },
-        { shape: "ellipse", type: "thin", cx: 10, cy: 6, rx: 3.0, ry: 2.0 },
-        { shape: "ellipse", type: "thin", cx: 14, cy: 3, rx: 3.0, ry: 2.0 },
-        { shape: "ellipse", type: "sulfur", cx: 15, cy: 9, rx: 3.0, ry: 2.4 },
+      objective: {
+        targetAreaSqMeters: 215.0,
+        maxEruptionsAllowed: 8,
+        summary: "Capture 215.0 m² along the diagonal fracture corridor.",
+      },
+      gridConfig: {
+        cols: 20,
+        rows: 13,
+        seed: 6421,
+        patches: [
+          { shape: "ellipse", type: "thin", cx: 6, cy: 9, rx: 3.0, ry: 2.0 },
+          { shape: "ellipse", type: "thin", cx: 10, cy: 6, rx: 3.0, ry: 2.0 },
+          { shape: "ellipse", type: "thin", cx: 14, cy: 3, rx: 3.0, ry: 2.0 },
+          { shape: "ellipse", type: "sulfur", cx: 15, cy: 9, rx: 3.0, ry: 2.4 },
+        ],
+      },
+      batteryConfig: { initialA: 84, maxA: 100, drainRateA: 0.28, initialB: 88, maxB: 100, drainRateB: 0.25 },
+      geyserLocations: [
+        { col: 5, row: 9, name: "Fault Alpha", pressure: 1.25, phase: 0.3 },
+        { col: 10, row: 6, name: "Fault Beta", pressure: 1.3, phase: 1.8 },
+        { col: 15, row: 3, name: "Fault Gamma", pressure: 1.35, phase: 3.3 },
+        { col: 15, row: 9, name: "Sulfur Surge", pressure: 1.0, phase: 4.8 },
       ],
+      eruptionConfig: {
+        cycleSeconds: 11.0,
+        warningSeconds: 2.5,
+        eruptionSeconds: 3.0,
+        basePressureKpa: 174,
+        peakPressureKpa: 274,
+        criticalThresholdKpa: 305,
+      },
       hotSprings: [
         { col: 4.5, row: 3.5, rx: 1.7, ry: 1.3, label: "Prism Pool" },
         { col: 15.5, row: 9.5, rx: 1.8, ry: 1.3, label: "Saffron Pool" },
@@ -611,12 +764,6 @@
         { col: 9.5, row: 2.1, scale: 1.15, rot: 1.8 },
         { col: 10.4, row: 10.8, scale: 1.1, rot: -0.5 },
         { col: 18.0, row: 5.8, scale: 1.0, rot: 2.3 },
-      ],
-      geysers: [
-        { col: 5, row: 9, name: "Fault Alpha", pressure: 1.25, phase: 0.3 },
-        { col: 10, row: 6, name: "Fault Beta", pressure: 1.3, phase: 1.8 },
-        { col: 15, row: 3, name: "Fault Gamma", pressure: 1.35, phase: 3.3 },
-        { col: 15, row: 9, name: "Sulfur Surge", pressure: 1.0, phase: 4.8 },
       ],
       vents: [
         { col: 3, row: 10, intensity: 0.8 },
@@ -656,33 +803,43 @@
       name: "Caldera Rim Survey",
       description:
         "An elevated sinter plateau surrounding an active central basin with octagonal territory anchors.",
-      cols: 20,
-      rows: 14,
-      seed: 7547,
-      targetArea: 250.0,
-      batteryA: 82,
-      batteryB: 77,
-      basePressure: 238,
-      patches: [
-        { shape: "ellipse", type: "basalt", cx: 10, cy: 7, rx: 7.5, ry: 5.0 },
-        { shape: "ellipse", type: "sinter", cx: 10, cy: 7, rx: 5.8, ry: 3.8 },
-        { shape: "ellipse", type: "pool", cx: 10, cy: 7, rx: 3.0, ry: 2.0 },
+      objective: {
+        targetAreaSqMeters: 255.0,
+        maxEruptionsAllowed: 9,
+        summary: "Stabilize 255.0 m² across the octagonal caldera rim perimeter.",
+      },
+      gridConfig: {
+        cols: 20,
+        rows: 14,
+        seed: 7547,
+        patches: [
+          { shape: "ellipse", type: "basalt", cx: 10, cy: 7, rx: 7.5, ry: 5.0 },
+          { shape: "ellipse", type: "sinter", cx: 10, cy: 7, rx: 5.8, ry: 3.8 },
+          { shape: "ellipse", type: "pool", cx: 10, cy: 7, rx: 3.0, ry: 2.0 },
+        ],
+      },
+      batteryConfig: { initialA: 86, maxA: 100, drainRateA: 0.3, initialB: 84, maxB: 100, drainRateB: 0.28 },
+      geyserLocations: [
+        { col: 7, row: 7, name: "Rim West", pressure: 1.15, phase: 0.1 },
+        { col: 13, row: 7, name: "Rim East", pressure: 1.15, phase: 2.1 },
+        { col: 10, row: 4, name: "Rim North", pressure: 1.2, phase: 3.8 },
+        { col: 10, row: 10, name: "Rim South", pressure: 1.2, phase: 5.0 },
       ],
-      hotSprings: [
-        { col: 10.0, row: 7.0, rx: 2.9, ry: 1.9, label: "Caldera Core" },
-      ],
+      eruptionConfig: {
+        cycleSeconds: 10.2,
+        warningSeconds: 2.4,
+        eruptionSeconds: 2.9,
+        basePressureKpa: 185,
+        peakPressureKpa: 282,
+        criticalThresholdKpa: 312,
+      },
+      hotSprings: [{ col: 10.0, row: 7.0, rx: 2.9, ry: 1.9, label: "Caldera Core" }],
       rocks: [
         { col: 2.5, row: 2.2, scale: 1.2, rot: 0.4 },
         { col: 17.5, row: 2.4, scale: 1.1, rot: 1.9 },
         { col: 2.4, row: 11.8, scale: 1.15, rot: -1.0 },
         { col: 17.4, row: 11.6, scale: 1.2, rot: 2.8 },
         { col: 6.1, row: 7.0, scale: 0.85, rot: 0.9 },
-      ],
-      geysers: [
-        { col: 7, row: 7, name: "Rim West", pressure: 1.15, phase: 0.1 },
-        { col: 13, row: 7, name: "Rim East", pressure: 1.15, phase: 2.1 },
-        { col: 10, row: 4, name: "Rim North", pressure: 1.2, phase: 3.8 },
-        { col: 10, row: 10, name: "Rim South", pressure: 1.2, phase: 5.0 },
       ],
       vents: [
         { col: 4, row: 4, intensity: 0.7 },
@@ -725,19 +882,37 @@
       name: "Crosswind Vent Matrix",
       description:
         "Symmetric fumarole arrays interlock across sulfur beds and twin mineral pools.",
-      cols: 22,
-      rows: 14,
-      seed: 8623,
-      targetArea: 270.0,
-      batteryA: 69,
-      batteryB: 75,
-      basePressure: 256,
-      patches: [
-        { shape: "rect", type: "sulfur", x1: 3, y1: 2, x2: 8, y2: 5 },
-        { shape: "rect", type: "sulfur", x1: 13, y1: 8, x2: 18, y2: 11 },
-        { shape: "ellipse", type: "pool", cx: 15, cy: 4, rx: 2.3, ry: 1.7 },
-        { shape: "ellipse", type: "pool", cx: 6, cy: 10, rx: 2.3, ry: 1.7 },
+      objective: {
+        targetAreaSqMeters: 270.0,
+        maxEruptionsAllowed: 10,
+        summary: "Hold 270.0 m² across both matrix sectors under crosswind vent surges.",
+      },
+      gridConfig: {
+        cols: 22,
+        rows: 14,
+        seed: 8623,
+        patches: [
+          { shape: "rect", type: "sulfur", x1: 3, y1: 2, x2: 8, y2: 5 },
+          { shape: "rect", type: "sulfur", x1: 13, y1: 8, x2: 18, y2: 11 },
+          { shape: "ellipse", type: "pool", cx: 15, cy: 4, rx: 2.3, ry: 1.7 },
+          { shape: "ellipse", type: "pool", cx: 6, cy: 10, rx: 2.3, ry: 1.7 },
+        ],
+      },
+      batteryConfig: { initialA: 80, maxA: 100, drainRateA: 0.32, initialB: 80, maxB: 100, drainRateB: 0.32 },
+      geyserLocations: [
+        { col: 5, row: 4, name: "NW Bore", pressure: 1.25, phase: 0.6 },
+        { col: 16, row: 4, name: "NE Bore", pressure: 1.1, phase: 1.7 },
+        { col: 6, row: 10, name: "SW Bore", pressure: 1.1, phase: 3.0 },
+        { col: 16, row: 10, name: "SE Bore", pressure: 1.3, phase: 4.5 },
       ],
+      eruptionConfig: {
+        cycleSeconds: 9.6,
+        warningSeconds: 2.2,
+        eruptionSeconds: 2.8,
+        basePressureKpa: 196,
+        peakPressureKpa: 294,
+        criticalThresholdKpa: 318,
+      },
       hotSprings: [
         { col: 15.2, row: 4.1, rx: 2.1, ry: 1.5, label: "NE Spring" },
         { col: 6.2, row: 10.1, rx: 2.1, ry: 1.5, label: "SW Spring" },
@@ -747,12 +922,6 @@
         { col: 20.5, row: 7.0, scale: 1.1, rot: 2.1 },
         { col: 11.0, row: 1.5, scale: 0.95, rot: 1.1 },
         { col: 11.0, row: 12.5, scale: 0.95, rot: -0.7 },
-      ],
-      geysers: [
-        { col: 5, row: 4, name: "NW Bore", pressure: 1.25, phase: 0.6 },
-        { col: 16, row: 4, name: "NE Bore", pressure: 1.1, phase: 1.7 },
-        { col: 6, row: 10, name: "SW Bore", pressure: 1.1, phase: 3.0 },
-        { col: 16, row: 10, name: "SE Bore", pressure: 1.3, phase: 4.5 },
       ],
       vents: [
         { col: 11, row: 3, intensity: 0.9 },
@@ -803,20 +972,39 @@
       name: "Abyssal Thermal Shelf",
       description:
         "A volatile basalt shelf dotted with thin-crust pockets and five high-output geyser vents.",
-      cols: 22,
-      rows: 15,
-      seed: 9719,
-      targetArea: 295.0,
-      batteryA: 64,
-      batteryB: 68,
-      basePressure: 274,
-      patches: [
-        { shape: "rect", type: "basalt", x1: 1, y1: 1, x2: 20, y2: 13 },
-        { shape: "ellipse", type: "thin", cx: 7, cy: 7, rx: 3.5, ry: 3.0 },
-        { shape: "ellipse", type: "thin", cx: 15, cy: 7, rx: 3.5, ry: 3.0 },
-        { shape: "ellipse", type: "pool", cx: 11, cy: 4, rx: 2.2, ry: 1.5 },
-        { shape: "ellipse", type: "pool", cx: 11, cy: 11, rx: 2.2, ry: 1.5 },
+      objective: {
+        targetAreaSqMeters: 295.0,
+        maxEruptionsAllowed: 11,
+        summary: "Contain 295.0 m² around the central abyssal shelf before batteries fail.",
+      },
+      gridConfig: {
+        cols: 22,
+        rows: 15,
+        seed: 9719,
+        patches: [
+          { shape: "rect", type: "basalt", x1: 1, y1: 1, x2: 20, y2: 13 },
+          { shape: "ellipse", type: "thin", cx: 7, cy: 7, rx: 3.5, ry: 3.0 },
+          { shape: "ellipse", type: "thin", cx: 15, cy: 7, rx: 3.5, ry: 3.0 },
+          { shape: "ellipse", type: "pool", cx: 11, cy: 4, rx: 2.2, ry: 1.5 },
+          { shape: "ellipse", type: "pool", cx: 11, cy: 11, rx: 2.2, ry: 1.5 },
+        ],
+      },
+      batteryConfig: { initialA: 76, maxA: 100, drainRateA: 0.34, initialB: 78, maxB: 100, drainRateB: 0.34 },
+      geyserLocations: [
+        { col: 6, row: 7, name: "West Abyss", pressure: 1.4, phase: 0.0 },
+        { col: 11, row: 4, name: "Crown Jet", pressure: 1.2, phase: 1.3 },
+        { col: 11, row: 11, name: "Sump Jet", pressure: 1.2, phase: 2.6 },
+        { col: 16, row: 7, name: "East Abyss", pressure: 1.45, phase: 3.9 },
+        { col: 11, row: 7, name: "Central Core", pressure: 1.5, phase: 5.1 },
       ],
+      eruptionConfig: {
+        cycleSeconds: 8.8,
+        warningSeconds: 2.1,
+        eruptionSeconds: 2.9,
+        basePressureKpa: 212,
+        peakPressureKpa: 306,
+        criticalThresholdKpa: 325,
+      },
       hotSprings: [
         { col: 11.0, row: 3.9, rx: 2.0, ry: 1.3, label: "Crown Pool" },
         { col: 11.0, row: 11.1, rx: 2.0, ry: 1.3, label: "Sump Pool" },
@@ -828,13 +1016,6 @@
         { col: 16.5, row: 2.3, scale: 1.0, rot: 1.5 },
         { col: 5.5, row: 12.7, scale: 1.05, rot: 2.9 },
         { col: 16.5, row: 12.7, scale: 1.05, rot: -1.7 },
-      ],
-      geysers: [
-        { col: 6, row: 7, name: "West Abyss", pressure: 1.4, phase: 0.0 },
-        { col: 11, row: 4, name: "Crown Jet", pressure: 1.2, phase: 1.3 },
-        { col: 11, row: 11, name: "Sump Jet", pressure: 1.2, phase: 2.6 },
-        { col: 16, row: 7, name: "East Abyss", pressure: 1.45, phase: 3.9 },
-        { col: 11, row: 7, name: "Central Core", pressure: 1.5, phase: 5.1 },
       ],
       vents: [
         { col: 3, row: 3, intensity: 0.85 },
@@ -878,22 +1059,42 @@
       name: "Grand Geyser Convergence",
       description:
         "The full geothermal basin confluence: six active geysers, three hot springs, nine fumaroles, and five planimeter machines.",
-      cols: 24,
-      rows: 16,
-      seed: 10993,
-      targetArea: 340.0,
-      batteryA: 61,
-      batteryB: 58,
-      basePressure: 292,
-      patches: [
-        { shape: "ellipse", type: "pool", cx: 12, cy: 8, rx: 3.2, ry: 2.2 },
-        { shape: "ellipse", type: "sulfur", cx: 5, cy: 4, rx: 3.0, ry: 2.2 },
-        { shape: "ellipse", type: "sulfur", cx: 19, cy: 11, rx: 3.0, ry: 2.2 },
-        { shape: "ellipse", type: "thin", cx: 19, cy: 4, rx: 2.6, ry: 2.0 },
-        { shape: "ellipse", type: "thin", cx: 5, cy: 12, rx: 2.6, ry: 2.0 },
-        { shape: "rect", type: "basalt", x1: 11, y1: 1, x2: 12, y2: 4 },
-        { shape: "rect", type: "basalt", x1: 11, y1: 11, x2: 12, y2: 14 },
+      objective: {
+        targetAreaSqMeters: 340.0,
+        maxEruptionsAllowed: 14,
+        summary: "Capture 340.0 m² across the full convergence basin under peak thermal stress.",
+      },
+      gridConfig: {
+        cols: 24,
+        rows: 16,
+        seed: 10993,
+        patches: [
+          { shape: "ellipse", type: "pool", cx: 12, cy: 8, rx: 3.2, ry: 2.2 },
+          { shape: "ellipse", type: "sulfur", cx: 5, cy: 4, rx: 3.0, ry: 2.2 },
+          { shape: "ellipse", type: "sulfur", cx: 19, cy: 11, rx: 3.0, ry: 2.2 },
+          { shape: "ellipse", type: "thin", cx: 19, cy: 4, rx: 2.6, ry: 2.0 },
+          { shape: "ellipse", type: "thin", cx: 5, cy: 12, rx: 2.6, ry: 2.0 },
+          { shape: "rect", type: "basalt", x1: 11, y1: 1, x2: 12, y2: 4 },
+          { shape: "rect", type: "basalt", x1: 11, y1: 11, x2: 12, y2: 14 },
+        ],
+      },
+      batteryConfig: { initialA: 72, maxA: 100, drainRateA: 0.36, initialB: 72, maxB: 100, drainRateB: 0.36 },
+      geyserLocations: [
+        { col: 5, row: 4, name: "Aurora Jet", pressure: 1.3, phase: 0.2 },
+        { col: 19, row: 4, name: "Zenith Bore", pressure: 1.35, phase: 1.1 },
+        { col: 12, row: 8, name: "Convergence Prime", pressure: 1.6, phase: 2.2 },
+        { col: 5, row: 12, name: "Cinder Spout", pressure: 1.25, phase: 3.4 },
+        { col: 19, row: 12, name: "Saffron Plume", pressure: 1.3, phase: 4.5 },
+        { col: 12, row: 3, name: "Basalt Crown", pressure: 1.15, phase: 5.4 },
       ],
+      eruptionConfig: {
+        cycleSeconds: 8.2,
+        warningSeconds: 2.0,
+        eruptionSeconds: 3.0,
+        basePressureKpa: 224,
+        peakPressureKpa: 320,
+        criticalThresholdKpa: 335,
+      },
       hotSprings: [
         { col: 12.0, row: 8.0, rx: 3.1, ry: 2.1, label: "Convergence Pool" },
         { col: 5.2, row: 4.1, rx: 1.6, ry: 1.2, label: "Aurora Spring" },
@@ -906,14 +1107,6 @@
         { col: 22.4, row: 10.5, scale: 1.1, rot: 1.6 },
         { col: 10.2, row: 2.5, scale: 0.95, rot: 0.8 },
         { col: 13.8, row: 13.5, scale: 0.95, rot: 2.7 },
-      ],
-      geysers: [
-        { col: 5, row: 4, name: "Aurora Jet", pressure: 1.3, phase: 0.2 },
-        { col: 19, row: 4, name: "Zenith Bore", pressure: 1.35, phase: 1.1 },
-        { col: 12, row: 8, name: "Convergence Prime", pressure: 1.6, phase: 2.2 },
-        { col: 5, row: 12, name: "Cinder Spout", pressure: 1.25, phase: 3.4 },
-        { col: 19, row: 12, name: "Saffron Plume", pressure: 1.3, phase: 4.5 },
-        { col: 12, row: 3, name: "Basalt Crown", pressure: 1.15, phase: 5.4 },
       ],
       vents: [
         { col: 3, row: 8, intensity: 0.9 },
@@ -985,9 +1178,9 @@
 
     instantiateLevel(index) {
       const bp = this.getByIndex(index);
-      const grid = new BasinGrid(bp.cols, bp.rows, bp.seed, bp.patches);
+      const grid = new BasinGrid(bp.gridConfig);
 
-      for (const g of bp.geysers) {
+      for (const g of bp.geyserLocations) {
         const tile = grid.getTile(g.col, g.row);
         if (tile && tile.type === "basalt") {
           grid.setTileType(g.col, g.row, "sinter");
@@ -999,15 +1192,14 @@
         points: b.points.map((p) => ({ ...p })),
       }));
 
-      const capturedSqMeters = boundaries.reduce((sum, b) => {
+      const capturedArea = boundaries.reduce((sum, b) => {
         return sum + computePolygonAreaGrid(b.points) * ENGINE_CONFIG.tileAreaSqMeters;
       }, 0);
 
-      // Build ambient drifting steam clouds seeded per level
-      const rng = createSeededRng(bp.seed + 77);
+      const rng = createSeededRng(bp.gridConfig.seed + 77);
       const steamClouds = Array.from({ length: 6 }, () => ({
-        x: rng() * bp.cols * ENGINE_CONFIG.tileSize,
-        y: rng() * bp.rows * ENGINE_CONFIG.tileSize,
+        x: rng() * bp.gridConfig.cols * ENGINE_CONFIG.tileSize,
+        y: rng() * bp.gridConfig.rows * ENGINE_CONFIG.tileSize,
         rx: 42 + rng() * 48,
         ry: 24 + rng() * 26,
         vx: 5 + rng() * 7,
@@ -1021,19 +1213,28 @@
         grid,
         hotSprings: bp.hotSprings.map((s) => ({ ...s })),
         rocks: bp.rocks.map((r) => ({ ...r })),
-        geysers: bp.geysers.map((g) => ({ ...g })),
+        geysers: bp.geyserLocations.map((g, idx) => ({
+          ...g,
+          id: idx,
+          state: "calm", // calm | warning | erupting
+          cycleTimer: (g.phase * 1.3) % bp.eruptionConfig.cycleSeconds,
+          hasCountedCurrentEruption: false,
+        })),
         vents: bp.vents.map((v) => ({ ...v })),
         rigs: bp.rigs.map((r) => ({ ...r })),
         warnings: bp.warnings.map((w) => ({ ...w })),
         boundaries,
         steamClouds,
-        telemetry: {
-          capturedArea: capturedSqMeters,
-          targetArea: bp.targetArea,
-          batteryA: bp.batteryA,
-          batteryB: bp.batteryB,
-          basePressure: bp.basePressure,
-          currentPressure: bp.basePressure,
+        gameplay: {
+          elapsedSeconds: 0,
+          capturedArea,
+          targetArea: bp.objective.targetAreaSqMeters,
+          batteryA: bp.batteryConfig.initialA,
+          batteryB: bp.batteryConfig.initialB,
+          eruptionPressure: bp.eruptionConfig.basePressureKpa,
+          peakPressureObserved: bp.eruptionConfig.basePressureKpa,
+          eruptionCount: 0,
+          outcomeReason: "",
         },
       };
     }
@@ -1050,6 +1251,7 @@
 
     clear() {
       this.particles.length = 0;
+      this.spawnTimer = 0;
     }
 
     update(dt, levelState, elapsed) {
@@ -1058,13 +1260,10 @@
       const worldW = levelState.grid.cols * ts;
       const worldH = levelState.grid.rows * ts;
 
-      // Drift macro steam clouds smoothly across the basin
       for (const cloud of levelState.steamClouds) {
         cloud.x += cloud.vx * dt;
         cloud.y += cloud.vy * dt;
-        if (cloud.x - cloud.rx > worldW + 40) {
-          cloud.x = -cloud.rx - 40;
-        }
+        if (cloud.x - cloud.rx > worldW + 40) cloud.x = -cloud.rx - 40;
         if (cloud.y < -40) cloud.y = worldH + 30;
         if (cloud.y > worldH + 40) cloud.y = -30;
       }
@@ -1073,7 +1272,6 @@
       if (this.spawnTimer >= 0.075 && this.particles.length < ENGINE_CONFIG.maxParticles) {
         this.spawnTimer = 0;
 
-        // Steam wisps from hot springs
         for (const spring of levelState.hotSprings) {
           if (Math.random() < 0.45) {
             const angle = Math.random() * Math.PI * 2;
@@ -1092,7 +1290,6 @@
           }
         }
 
-        // Steam plumes from fumarole vents
         for (const vent of levelState.vents) {
           if (Math.random() < 0.55 * vent.intensity) {
             this.particles.push({
@@ -1109,20 +1306,20 @@
           }
         }
 
-        // Eruption mist from geyser vents
         for (const geyser of levelState.geysers) {
-          const cycle = Math.sin(elapsed * 1.5 + geyser.phase);
-          if (cycle > 0.15 && Math.random() < 0.65) {
+          const isErupting = geyser.state === "erupting";
+          const prob = isErupting ? 0.92 : Math.sin(elapsed * 1.5 + geyser.phase) > 0.2 ? 0.55 : 0.15;
+          if (Math.random() < prob) {
             this.particles.push({
-              x: (geyser.col + 0.5) * ts + (Math.random() - 0.5) * 12,
+              x: (geyser.col + 0.5) * ts + (Math.random() - 0.5) * (isErupting ? 16 : 10),
               y: (geyser.row + 0.44) * ts,
-              vx: (Math.random() - 0.35) * 15,
-              vy: -26 - Math.random() * 22 * geyser.pressure,
-              radius: 5 + Math.random() * 9,
+              vx: (Math.random() - 0.35) * (isErupting ? 24 : 14),
+              vy: (-26 - Math.random() * 22 * geyser.pressure) * (isErupting ? 1.55 : 1),
+              radius: (isErupting ? 7 : 5) + Math.random() * 9,
               life: 0,
               maxLife: 1.2 + Math.random() * 0.9,
-              color: "186, 230, 253",
-              alphaMax: 0.5,
+              color: isErupting ? "125, 211, 252" : "186, 230, 253",
+              alphaMax: isErupting ? 0.68 : 0.45,
             });
           }
         }
@@ -1143,7 +1340,7 @@
   }
 
   /* =========================================================================
-   * 7. Responsive Camera Controller (Preserves Alignment on Resize)
+   * 7. Responsive Camera Controller
    * ========================================================================= */
   class CameraController {
     constructor() {
@@ -1175,7 +1372,6 @@
         this.fitToGrid(cols, rows, newW, newH);
         return;
       }
-      // Keep the same world focal point centered when viewport size changes
       const centerWorldX = (oldW / 2 - this.x) / this.zoom;
       const centerWorldY = (oldH / 2 - this.y) / this.zoom;
       this.x = Math.round(newW / 2 - centerWorldX * this.zoom);
@@ -1231,7 +1427,7 @@
 
     render(state) {
       const ctx = this.ctx;
-      const { level, camera, particles, hoverTile, options, elapsed } = state;
+      const { level, camera, particles, hoverTile, options, animTime } = state;
 
       ctx.clearRect(0, 0, this.width, this.height);
       if (!level) return;
@@ -1244,49 +1440,34 @@
       const worldW = level.grid.cols * ts;
       const worldH = level.grid.rows * ts;
 
-      // Ambient outer basin shadow & shelf rim
       ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
       ctx.fillRect(10, 12, worldW, worldH);
 
-      // 1. Grid-based terrain
-      this._drawTerrain(ctx, level.grid, ts, elapsed);
+      this._drawTerrain(ctx, level.grid, ts, animTime);
+      this._drawHotSprings(ctx, level.hotSprings, ts, animTime);
 
-      // 2. Hot springs (organic shimmering pools)
-      this._drawHotSprings(ctx, level.hotSprings, ts, elapsed);
-
-      // 3. Aligned grid overlay & hover cursor
       if (options.showGrid) {
         this._drawGridLines(ctx, level.grid, ts);
       }
       if (hoverTile) {
         this._drawTileHover(ctx, hoverTile, ts);
       }
-
-      // 4. Territory boundaries
       if (options.showBoundaries) {
-        this._drawBoundaries(ctx, level.boundaries, ts, elapsed);
+        this._drawBoundaries(ctx, level.boundaries, ts, animTime);
       }
 
-      // 5. Geothermal rocks
       this._drawRocks(ctx, level.rocks, ts);
+      this._drawSteamVents(ctx, level.vents, ts, animTime);
+      this._drawGeysers(ctx, level.geysers, ts, animTime);
 
-      // 6. Steam vents & Geyser vents
-      this._drawSteamVents(ctx, level.vents, ts, elapsed);
-      this._drawGeysers(ctx, level.geysers, ts, elapsed);
-
-      // 7. Geothermal warning markers
       if (options.showWarnings) {
-        this._drawWarningMarkers(ctx, level.warnings, ts, elapsed);
+        this._drawWarningMarkers(ctx, level.warnings, ts, animTime);
       }
 
-      // 8. Planimeter machines
-      this._drawPlanimeterMachines(ctx, level.rigs, ts, elapsed);
-
-      // 9. Steam clouds & rising steam particles
+      this._drawPlanimeterMachines(ctx, level.rigs, ts, animTime);
       this._drawParticles(ctx, particles);
-      this._drawSteamClouds(ctx, level.steamClouds, elapsed);
+      this._drawSteamClouds(ctx, level.steamClouds, animTime);
 
-      // Crisp basin perimeter frame
       ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
       ctx.lineWidth = 2;
       ctx.strokeRect(0, 0, worldW, worldH);
@@ -1345,13 +1526,11 @@
         const ry = s.ry * ts;
 
         ctx.save();
-        // Mineral sinter rim
         ctx.fillStyle = "rgba(203, 213, 225, 0.16)";
         ctx.beginPath();
         ctx.ellipse(cx, cy, rx + 7, ry + 6, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Deep thermal gradient pool
         const grad = ctx.createRadialGradient(cx, cy, 6, cx, cy, Math.max(rx, ry));
         grad.addColorStop(0, "rgba(103, 232, 249, 0.78)");
         grad.addColorStop(0.55, "rgba(8, 145, 178, 0.72)");
@@ -1365,7 +1544,6 @@
         ctx.lineWidth = 1.6;
         ctx.stroke();
 
-        // Expanding water ripple ring
         const ripple = (elapsed * 0.45) % 1;
         ctx.strokeStyle = `rgba(224, 242, 254, ${(1 - ripple) * 0.35})`;
         ctx.lineWidth = 1.25;
@@ -1420,7 +1598,6 @@
         ctx.fillStyle = boundary.color + "22";
         ctx.fill();
 
-        // Subtle diagonal territory hatch
         ctx.save();
         ctx.clip();
         ctx.strokeStyle = boundary.color + "24";
@@ -1435,7 +1612,6 @@
         ctx.stroke();
         ctx.restore();
 
-        // Animated dashed planimeter boundary loop
         ctx.strokeStyle = boundary.color;
         ctx.lineWidth = 2.4;
         ctx.setLineDash([8, 5]);
@@ -1443,7 +1619,6 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Survey boundary corner pins
         for (const pt of boundary.points) {
           const px = pt.col * ts;
           const py = pt.row * ts;
@@ -1456,7 +1631,6 @@
           ctx.stroke();
         }
 
-        // Territory label badge
         const centroid = boundary.points.reduce(
           (acc, p) => ({ x: acc.x + p.col * ts, y: acc.y + p.row * ts }),
           { x: 0, y: 0 }
@@ -1488,7 +1662,6 @@
 
         ctx.save();
         ctx.translate(cx, cy);
-        // Drop shadow
         ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
         ctx.beginPath();
         ctx.ellipse(4, 6, size * 0.45, size * 0.3, 0, 0, Math.PI * 2);
@@ -1551,12 +1724,27 @@
         const wave = 0.5 + 0.5 * Math.sin(elapsed * 1.5 + geyser.phase);
 
         ctx.save();
-        // Expanding thermal pressure ring
-        ctx.strokeStyle = `rgba(56, 189, 248, ${0.24 + wave * 0.36})`;
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.arc(cx, cy, ts * (0.42 + wave * 0.24), 0, Math.PI * 2);
-        ctx.stroke();
+        if (geyser.state === "erupting") {
+          ctx.strokeStyle = `rgba(56, 189, 248, ${0.55 + wave * 0.4})`;
+          ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(cx, cy, ts * (0.58 + wave * 0.32), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (geyser.state === "warning") {
+          ctx.strokeStyle = `rgba(245, 158, 11, ${0.5 + wave * 0.45})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, ts * (0.48 + wave * 0.2), 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = `rgba(56, 189, 248, ${0.24 + wave * 0.36})`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(cx, cy, ts * (0.42 + wave * 0.24), 0, Math.PI * 2);
+          ctx.stroke();
+        }
 
         if (sprite) {
           const size = ts * 0.88;
@@ -1570,7 +1758,7 @@
 
         ctx.font = "600 10px 'Cascadia Code', monospace";
         ctx.textAlign = "center";
-        ctx.fillStyle = "#bae6fd";
+        ctx.fillStyle = geyser.state === "warning" ? "#fde68a" : "#bae6fd";
         ctx.fillText(geyser.name, cx, cy + ts * 0.48);
         ctx.restore();
       }
@@ -1585,7 +1773,6 @@
         const color = w.severity === "red" ? "239, 68, 68" : "245, 158, 11";
 
         ctx.save();
-        // Pulsing hazard beacon ring
         ctx.fillStyle = `rgba(${color}, ${0.09 + flash * 0.14})`;
         ctx.strokeStyle = `rgba(${color}, ${0.45 + flash * 0.45})`;
         ctx.lineWidth = 1.5;
@@ -1622,7 +1809,6 @@
         const cy = (rig.row + 0.5) * ts;
 
         ctx.save();
-        // Rotating calibration reticle
         ctx.strokeStyle = "rgba(245, 158, 11, 0.4)";
         ctx.lineWidth = 1.25;
         ctx.setLineDash([4, 4]);
@@ -1645,7 +1831,6 @@
           ctx.stroke();
         }
 
-        // Articulated planimeter tracer arm
         const armAngle = rig.angle + Math.sin(elapsed * 0.9 + rig.col) * 0.2;
         const armLen = ts * 0.36;
         ctx.strokeStyle = "#fbbf24";
@@ -1655,13 +1840,11 @@
         ctx.lineTo(cx + Math.cos(armAngle) * armLen, cy + Math.sin(armAngle) * armLen);
         ctx.stroke();
 
-        // Battery assignment LED (A = emerald, B = amber)
         ctx.fillStyle = rig.battery === "B" ? "#fbbf24" : "#34d399";
         ctx.beginPath();
         ctx.arc(cx + 10, cy + 9, 3, 0, Math.PI * 2);
         ctx.fill();
 
-        // Machine callsign
         ctx.font = "700 10px 'Cascadia Code', monospace";
         ctx.textAlign = "center";
         ctx.fillStyle = "#fde68a";
@@ -1688,14 +1871,7 @@
         const ry = cloud.ry * breath;
 
         ctx.save();
-        const grad = ctx.createRadialGradient(
-          cloud.x,
-          cloud.y,
-          4,
-          cloud.x,
-          cloud.y,
-          Math.max(rx, ry)
-        );
+        const grad = ctx.createRadialGradient(cloud.x, cloud.y, 4, cloud.x, cloud.y, Math.max(rx, ry));
         grad.addColorStop(0, `rgba(241, 245, 249, ${(cloud.opacity * 1.4).toFixed(3)})`);
         grad.addColorStop(0.6, `rgba(203, 213, 225, ${cloud.opacity.toFixed(3)})`);
         grad.addColorStop(1, "rgba(203, 213, 225, 0)");
@@ -1709,15 +1885,25 @@
   }
 
   /* =========================================================================
-   * 9. HUD Controller
+   * 9. HUD & State Overlay Controller
    * ========================================================================= */
+  function formatTime(sec) {
+    const whole = Math.max(0, Math.floor(sec));
+    const m = Math.floor(whole / 60);
+    const s = whole % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
   class HUDController {
     constructor(engine) {
       this.engine = engine;
       this.el = {
-        levelSelect: document.getElementById("levelSelect"),
-        prevLevelBtn: document.getElementById("prevLevelBtn"),
-        nextLevelBtn: document.getElementById("nextLevelBtn"),
+        menuNavBtn: document.getElementById("menuNavBtn"),
+        levelSelectNavBtn: document.getElementById("levelSelectNavBtn"),
+        pauseResumeBtn: document.getElementById("pauseResumeBtn"),
+        restartBtn: document.getElementById("restartBtn"),
+        completeTriggerBtn: document.getElementById("completeTriggerBtn"),
+        gameOverTriggerBtn: document.getElementById("gameOverTriggerBtn"),
         toggleGridBtn: document.getElementById("toggleGridBtn"),
         toggleBoundsBtn: document.getElementById("toggleBoundsBtn"),
         toggleWarningsBtn: document.getElementById("toggleWarningsBtn"),
@@ -1735,66 +1921,158 @@
         batteryBBar: document.getElementById("batteryBBar"),
         hudPressureVal: document.getElementById("hudPressureVal"),
         pressureBar: document.getElementById("pressureBar"),
+        statePulseDot: document.getElementById("statePulseDot"),
+        stateBadgeText: document.getElementById("stateBadgeText"),
         sectorStatusText: document.getElementById("sectorStatusText"),
+        hudTimerText: document.getElementById("hudTimerText"),
+        hudEruptionCount: document.getElementById("hudEruptionCount"),
         hoverTileText: document.getElementById("hoverTileText"),
         hoverTerrainText: document.getElementById("hoverTerrainText"),
         sectorCodePill: document.getElementById("sectorCodePill"),
         levelTitle: document.getElementById("levelTitle"),
         levelDescription: document.getElementById("levelDescription"),
+        objectiveSummaryText: document.getElementById("objectiveSummaryText"),
         metricGrid: document.getElementById("metricGrid"),
         metricGeysers: document.getElementById("metricGeysers"),
-        metricSprings: document.getElementById("metricSprings"),
+        metricCycle: document.getElementById("metricCycle"),
+        metricCritical: document.getElementById("metricCritical"),
         metricRigs: document.getElementById("metricRigs"),
-        metricRocks: document.getElementById("metricRocks"),
-        metricWarnings: document.getElementById("metricWarnings"),
+        metricSprings: document.getElementById("metricSprings"),
+        // Overlays
+        stateOverlayLayer: document.getElementById("stateOverlayLayer"),
+        panelLoading: document.getElementById("panelLoading"),
+        panelMainMenu: document.getElementById("panelMainMenu"),
+        panelLevelSelect: document.getElementById("panelLevelSelect"),
+        panelReady: document.getElementById("panelReady"),
+        panelPaused: document.getElementById("panelPaused"),
+        panelLevelComplete: document.getElementById("panelLevelComplete"),
+        panelGameOver: document.getElementById("panelGameOver"),
+        levelCardsGrid: document.getElementById("levelCardsGrid"),
+        mainStartBtn: document.getElementById("mainStartBtn"),
+        mainLevelsBtn: document.getElementById("mainLevelsBtn"),
+        levelSelectBackBtn: document.getElementById("levelSelectBackBtn"),
+        readySectorPill: document.getElementById("readySectorPill"),
+        readyLevelTitle: document.getElementById("readyLevelTitle"),
+        readyObjectiveDesc: document.getElementById("readyObjectiveDesc"),
+        readyGridStat: document.getElementById("readyGridStat"),
+        readyTargetStat: document.getElementById("readyTargetStat"),
+        readyBatteryStat: document.getElementById("readyBatteryStat"),
+        readyEruptionStat: document.getElementById("readyEruptionStat"),
+        readyStartBtn: document.getElementById("readyStartBtn"),
+        readyLevelsBtn: document.getElementById("readyLevelsBtn"),
+        pausedLevelTitle: document.getElementById("pausedLevelTitle"),
+        pausedResumeBtn: document.getElementById("pausedResumeBtn"),
+        pausedRestartBtn: document.getElementById("pausedRestartBtn"),
+        pausedLevelsBtn: document.getElementById("pausedLevelsBtn"),
+        pausedMenuBtn: document.getElementById("pausedMenuBtn"),
+        completeLevelTitle: document.getElementById("completeLevelTitle"),
+        completeSummaryText: document.getElementById("completeSummaryText"),
+        completeCapturedStat: document.getElementById("completeCapturedStat"),
+        completeTimeStat: document.getElementById("completeTimeStat"),
+        completeBatteryStat: document.getElementById("completeBatteryStat"),
+        completePressureStat: document.getElementById("completePressureStat"),
+        completeNextBtn: document.getElementById("completeNextBtn"),
+        completeReplayBtn: document.getElementById("completeReplayBtn"),
+        completeLevelsBtn: document.getElementById("completeLevelsBtn"),
+        gameOverTitle: document.getElementById("gameOverTitle"),
+        gameOverReason: document.getElementById("gameOverReason"),
+        gameOverSectorStat: document.getElementById("gameOverSectorStat"),
+        gameOverCapturedStat: document.getElementById("gameOverCapturedStat"),
+        gameOverPressureStat: document.getElementById("gameOverPressureStat"),
+        gameOverEruptionsStat: document.getElementById("gameOverEruptionsStat"),
+        gameOverRetryBtn: document.getElementById("gameOverRetryBtn"),
+        gameOverLevelsBtn: document.getElementById("gameOverLevelsBtn"),
+        gameOverMenuBtn: document.getElementById("gameOverMenuBtn"),
       };
     }
 
     bind(levels) {
-      this.el.levelSelect.innerHTML = "";
-      levels.forEach((bp, idx) => {
-        const option = document.createElement("option");
-        option.value = String(idx);
-        option.textContent = `${String(bp.id).padStart(2, "0")}. ${bp.name}`;
-        this.el.levelSelect.appendChild(option);
-      });
+      this._renderLevelCards(levels, 0);
 
-      this.el.levelSelect.addEventListener("change", (e) => {
-        this.engine.loadLevel(Number(e.target.value));
+      // Header navigation & mission state controls
+      this.el.menuNavBtn.addEventListener("click", () => this.engine.openMainMenu());
+      this.el.levelSelectNavBtn.addEventListener("click", () => this.engine.openLevelSelection());
+      this.el.pauseResumeBtn.addEventListener("click", () => {
+        if (this.engine.stateManager.is(GAME_STATES.PLAYING)) {
+          this.engine.pauseGame();
+        } else if (this.engine.stateManager.is(GAME_STATES.PAUSED)) {
+          this.engine.resumeGame();
+        }
       });
+      this.el.restartBtn.addEventListener("click", () => this.engine.restartLevel());
+      this.el.completeTriggerBtn.addEventListener("click", () => this.engine.completeLevel());
+      this.el.gameOverTriggerBtn.addEventListener("click", () =>
+        this.engine.triggerGameOver("Thermal containment overload triggered.")
+      );
 
-      this.el.prevLevelBtn.addEventListener("click", () => {
-        this.engine.stepLevel(-1);
-      });
-
-      this.el.nextLevelBtn.addEventListener("click", () => {
-        this.engine.stepLevel(1);
-      });
-
+      // Layer toggles
       this.el.toggleGridBtn.addEventListener("click", () => {
-        const active = this.engine.toggleOption("showGrid");
-        this._syncToggleBtn(this.el.toggleGridBtn, active);
+        this._syncToggleBtn(this.el.toggleGridBtn, this.engine.toggleOption("showGrid"));
       });
-
       this.el.toggleBoundsBtn.addEventListener("click", () => {
-        const active = this.engine.toggleOption("showBoundaries");
-        this._syncToggleBtn(this.el.toggleBoundsBtn, active);
+        this._syncToggleBtn(this.el.toggleBoundsBtn, this.engine.toggleOption("showBoundaries"));
       });
-
       this.el.toggleWarningsBtn.addEventListener("click", () => {
-        const active = this.engine.toggleOption("showWarnings");
-        this._syncToggleBtn(this.el.toggleWarningsBtn, active);
+        this._syncToggleBtn(this.el.toggleWarningsBtn, this.engine.toggleOption("showWarnings"));
       });
-
       this.el.toggleAudioBtn.addEventListener("click", () => {
         const muted = this.engine.audio.toggleMute();
         this.el.toggleAudioBtn.classList.toggle("active", !muted);
         this.el.toggleAudioBtn.setAttribute("aria-pressed", String(!muted));
         this.el.toggleAudioBtn.textContent = muted ? "Audio: Muted" : "Audio: Active";
       });
+      this.el.resetViewBtn.addEventListener("click", () => this.engine.resetCamera());
 
-      this.el.resetViewBtn.addEventListener("click", () => {
-        this.engine.resetCamera();
+      // Main menu overlay
+      this.el.mainStartBtn.addEventListener("click", () => this.engine.startLevel(0));
+      this.el.mainLevelsBtn.addEventListener("click", () => this.engine.openLevelSelection());
+
+      // Level selection overlay
+      this.el.levelSelectBackBtn.addEventListener("click", () => this.engine.openMainMenu());
+
+      // Ready overlay
+      this.el.readyStartBtn.addEventListener("click", () =>
+        this.engine.startLevel(this.engine.currentLevelIndex)
+      );
+      this.el.readyLevelsBtn.addEventListener("click", () => this.engine.openLevelSelection());
+
+      // Paused overlay
+      this.el.pausedResumeBtn.addEventListener("click", () => this.engine.resumeGame());
+      this.el.pausedRestartBtn.addEventListener("click", () => this.engine.restartLevel());
+      this.el.pausedLevelsBtn.addEventListener("click", () => this.engine.openLevelSelection());
+      this.el.pausedMenuBtn.addEventListener("click", () => this.engine.openMainMenu());
+
+      // Level complete overlay
+      this.el.completeNextBtn.addEventListener("click", () => {
+        const nextIdx = Math.min(this.engine.levels.getCount() - 1, this.engine.currentLevelIndex + 1);
+        this.engine.prepareLevel(nextIdx);
+      });
+      this.el.completeReplayBtn.addEventListener("click", () => this.engine.restartLevel());
+      this.el.completeLevelsBtn.addEventListener("click", () => this.engine.openLevelSelection());
+
+      // Game over overlay
+      this.el.gameOverRetryBtn.addEventListener("click", () => this.engine.restartLevel());
+      this.el.gameOverLevelsBtn.addEventListener("click", () => this.engine.openLevelSelection());
+      this.el.gameOverMenuBtn.addEventListener("click", () => this.engine.openMainMenu());
+    }
+
+    _renderLevelCards(levels, selectedIndex) {
+      this.el.levelCardsGrid.innerHTML = "";
+      levels.forEach((bp, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `level-card${idx === selectedIndex ? " selected" : ""}`;
+        btn.dataset.levelIndex = String(idx);
+        btn.innerHTML = `
+          <div class="level-card-top">
+            <span class="pill">${bp.code}</span>
+            <span class="level-card-meta">${bp.gridConfig.cols}×${bp.gridConfig.rows} • ${bp.geyserLocations.length} Geysers</span>
+          </div>
+          <div class="level-card-title">${bp.id}. ${bp.name}</div>
+          <div class="level-card-meta">Target: ${bp.objective.targetAreaSqMeters.toFixed(0)} m² | Bat: ${bp.batteryConfig.initialA}%/${bp.batteryConfig.initialB}% | Cycle: ${bp.eruptionConfig.cycleSeconds}s</div>
+        `;
+        btn.addEventListener("click", () => this.engine.prepareLevel(idx));
+        this.el.levelCardsGrid.appendChild(btn);
       });
     }
 
@@ -1803,48 +2081,132 @@
       btn.setAttribute("aria-pressed", String(active));
     }
 
-    updateLevelInfo(index, total, levelState) {
-      const bp = levelState.blueprint;
-      const tel = levelState.telemetry;
-      const pct = Math.min(100, Math.round((tel.capturedArea / Math.max(1, tel.targetArea)) * 100));
+    syncStateUI(state, levelState, index, total) {
+      this.el.stateBadgeText.textContent = state;
+      this.el.statePulseDot.className = "pulse-dot";
+      if (state === GAME_STATES.PAUSED) this.el.statePulseDot.classList.add("paused");
+      if (state === GAME_STATES.GAME_OVER) this.el.statePulseDot.classList.add("danger");
 
-      this.el.levelSelect.value = String(index);
+      const canPause = state === GAME_STATES.PLAYING || state === GAME_STATES.PAUSED;
+      const canRestart =
+        state === GAME_STATES.PLAYING ||
+        state === GAME_STATES.PAUSED ||
+        state === GAME_STATES.LEVEL_COMPLETE ||
+        state === GAME_STATES.GAME_OVER;
+      const isPlaying = state === GAME_STATES.PLAYING;
+
+      this.el.pauseResumeBtn.disabled = !canPause;
+      this.el.pauseResumeBtn.textContent = state === GAME_STATES.PAUSED ? "Resume" : "Pause";
+      this.el.restartBtn.disabled = !canRestart;
+      this.el.completeTriggerBtn.disabled = !isPlaying;
+      this.el.gameOverTriggerBtn.disabled = !isPlaying;
+
+      // Hide all overlay panels first
+      const panels = [
+        this.el.panelLoading,
+        this.el.panelMainMenu,
+        this.el.panelLevelSelect,
+        this.el.panelReady,
+        this.el.panelPaused,
+        this.el.panelLevelComplete,
+        this.el.panelGameOver,
+      ];
+      panels.forEach((p) => p.classList.add("hidden"));
+
+      const showOverlay = state !== GAME_STATES.PLAYING;
+      this.el.stateOverlayLayer.classList.toggle("inactive", !showOverlay);
+
+      if (state === GAME_STATES.LOADING) {
+        this.el.panelLoading.classList.remove("hidden");
+      } else if (state === GAME_STATES.MAIN_MENU) {
+        this.el.panelMainMenu.classList.remove("hidden");
+      } else if (state === GAME_STATES.LEVEL_SELECTION) {
+        this._renderLevelCards(this.engine.levels.getAll(), index);
+        this.el.panelLevelSelect.classList.remove("hidden");
+      } else if (state === GAME_STATES.READY && levelState) {
+        const bp = levelState.blueprint;
+        this.el.readySectorPill.textContent = `${bp.code} • READY`;
+        this.el.readyLevelTitle.textContent = `${bp.id}. ${bp.name}`;
+        this.el.readyObjectiveDesc.textContent = bp.objective.summary;
+        this.el.readyGridStat.textContent = `${bp.gridConfig.cols} × ${bp.gridConfig.rows}`;
+        this.el.readyTargetStat.textContent = `${bp.objective.targetAreaSqMeters.toFixed(1)} m²`;
+        this.el.readyBatteryStat.textContent = `${bp.batteryConfig.initialA}% / ${bp.batteryConfig.initialB}%`;
+        this.el.readyEruptionStat.textContent = `${bp.geyserLocations.length} / ${bp.eruptionConfig.cycleSeconds}s`;
+        this.el.panelReady.classList.remove("hidden");
+      } else if (state === GAME_STATES.PAUSED && levelState) {
+        this.el.pausedLevelTitle.textContent = `${levelState.blueprint.code}: ${levelState.blueprint.name}`;
+        this.el.panelPaused.classList.remove("hidden");
+      } else if (state === GAME_STATES.LEVEL_COMPLETE && levelState) {
+        const bp = levelState.blueprint;
+        const gp = levelState.gameplay;
+        this.el.completeLevelTitle.textContent = `${bp.name} Complete`;
+        this.el.completeSummaryText.textContent =
+          gp.outcomeReason || `Sector ${bp.code} surveyed successfully.`;
+        this.el.completeCapturedStat.textContent = `${gp.capturedArea.toFixed(1)} / ${gp.targetArea.toFixed(1)} m²`;
+        this.el.completeTimeStat.textContent = formatTime(gp.elapsedSeconds);
+        this.el.completeBatteryStat.textContent = `${Math.round(gp.batteryA)}% / ${Math.round(gp.batteryB)}%`;
+        this.el.completePressureStat.textContent = `${Math.round(gp.peakPressureObserved)} kPa`;
+        this.el.completeNextBtn.disabled = index >= total - 1;
+        this.el.completeNextBtn.textContent = index >= total - 1 ? "All 10 Complete" : "Next Level";
+        this.el.panelLevelComplete.classList.remove("hidden");
+      } else if (state === GAME_STATES.GAME_OVER && levelState) {
+        const bp = levelState.blueprint;
+        const gp = levelState.gameplay;
+        this.el.gameOverTitle.textContent = `${bp.code} Failed`;
+        this.el.gameOverReason.textContent =
+          gp.outcomeReason || "Geothermal pressure exceeded safe containment parameters.";
+        this.el.gameOverSectorStat.textContent = `${bp.id}/10 (${bp.code})`;
+        this.el.gameOverCapturedStat.textContent = `${gp.capturedArea.toFixed(1)} m²`;
+        this.el.gameOverPressureStat.textContent = `${Math.round(gp.peakPressureObserved)} kPa`;
+        this.el.gameOverEruptionsStat.textContent = String(gp.eruptionCount);
+        this.el.panelGameOver.classList.remove("hidden");
+      }
+    }
+
+    updateLevelMetadata(index, total, levelState) {
+      const bp = levelState.blueprint;
       this.el.levelIndexPill.textContent = `LVL ${String(bp.id).padStart(2, "0")}/${String(total).padStart(2, "0")}`;
       this.el.hudLevelName.textContent = bp.name;
-
-      this.el.hudCapturedArea.textContent = `${tel.capturedArea.toFixed(1)} m²`;
-      this.el.hudTargetArea.textContent = `${tel.targetArea.toFixed(1)} m²`;
-      this.el.hudCapturedPct.textContent = `${pct}%`;
-      this.el.territoryBar.style.width = `${pct}%`;
-
-      this.el.hudBatteryAVal.textContent = `${tel.batteryA}%`;
-      this.el.batteryABar.style.width = `${tel.batteryA}%`;
-      this.el.hudBatteryBVal.textContent = `${tel.batteryB}%`;
-      this.el.batteryBBar.style.width = `${tel.batteryB}%`;
-
-      this.updatePressure(tel.currentPressure);
-
       this.el.sectorCodePill.textContent = bp.code;
       this.el.levelTitle.textContent = bp.name;
       this.el.levelDescription.textContent = bp.description;
+      this.el.objectiveSummaryText.textContent = bp.objective.summary;
       this.el.sectorStatusText.textContent = `${bp.code} • ${bp.name}`;
 
-      this.el.metricGrid.textContent = `${bp.cols} × ${bp.rows}`;
+      this.el.metricGrid.textContent = `${bp.gridConfig.cols} × ${bp.gridConfig.rows}`;
       this.el.metricGeysers.textContent = String(levelState.geysers.length);
-      this.el.metricSprings.textContent = String(levelState.hotSprings.length);
+      this.el.metricCycle.textContent = `${bp.eruptionConfig.cycleSeconds}s`;
+      this.el.metricCritical.textContent = `${bp.eruptionConfig.criticalThresholdKpa} kPa`;
       this.el.metricRigs.textContent = String(levelState.rigs.length);
-      this.el.metricRocks.textContent = String(levelState.rocks.length);
-      this.el.metricWarnings.textContent = String(levelState.warnings.length);
+      this.el.metricSprings.textContent = String(levelState.hotSprings.length);
 
-      this.el.prevLevelBtn.disabled = index <= 0;
-      this.el.nextLevelBtn.disabled = index >= total - 1;
+      this.updateLiveGameplayHUD(levelState);
     }
 
-    updatePressure(kpa) {
-      const rounded = Math.round(kpa);
-      const pct = Math.max(0, Math.min(100, (rounded / ENGINE_CONFIG.maxPressureKpa) * 100));
-      this.el.hudPressureVal.textContent = `${rounded} kPa`;
-      this.el.pressureBar.style.width = `${pct.toFixed(1)}%`;
+    updateLiveGameplayHUD(levelState) {
+      if (!levelState) return;
+      const gp = levelState.gameplay;
+      const pct = Math.min(100, Math.round((gp.capturedArea / Math.max(1, gp.targetArea)) * 100));
+
+      this.el.hudCapturedArea.textContent = `${gp.capturedArea.toFixed(1)} m²`;
+      this.el.hudTargetArea.textContent = `${gp.targetArea.toFixed(1)} m²`;
+      this.el.hudCapturedPct.textContent = `${pct}%`;
+      this.el.territoryBar.style.width = `${pct}%`;
+
+      const batA = Math.max(0, Math.min(100, Math.round(gp.batteryA)));
+      const batB = Math.max(0, Math.min(100, Math.round(gp.batteryB)));
+      this.el.hudBatteryAVal.textContent = `${batA}%`;
+      this.el.batteryABar.style.width = `${batA}%`;
+      this.el.hudBatteryBVal.textContent = `${batB}%`;
+      this.el.batteryBBar.style.width = `${batB}%`;
+
+      const kpa = Math.round(gp.eruptionPressure);
+      const pPct = Math.max(0, Math.min(100, (kpa / ENGINE_CONFIG.maxPressureKpa) * 100));
+      this.el.hudPressureVal.textContent = `${kpa} kPa`;
+      this.el.pressureBar.style.width = `${pPct.toFixed(1)}%`;
+
+      this.el.hudTimerText.textContent = formatTime(gp.elapsedSeconds);
+      this.el.hudEruptionCount.textContent = String(gp.eruptionCount);
     }
 
     updateHover(tile) {
@@ -1860,12 +2222,13 @@
   }
 
   /* =========================================================================
-   * 10. Game Engine Lifecycle
+   * 10. Game Engine & Centralized Lifecycle Functions
    * ========================================================================= */
   class GameEngine {
     constructor() {
       this.canvas = document.getElementById("gameCanvas");
       this.viewportEl = document.getElementById("canvasViewport");
+      this.stateManager = new GameStateManager(GAME_STATES.LOADING);
       this.assets = new AssetManager();
       this.audio = new AudioSystem();
       this.levels = new LevelRegistry(LEVEL_BLUEPRINTS);
@@ -1883,24 +2246,154 @@
         showWarnings: true,
       };
 
-      this.elapsed = 0;
-      this.lastTime = 0;
+      this.idleAnimTime = 0;
+      this.lastFrameTime = 0;
       this.isDragging = false;
       this.dragStart = { x: 0, y: 0 };
       this.cameraStart = { x: 0, y: 0 };
-      this._lastHudPressureUpdate = 0;
+      this._lastHudSyncTime = 0;
     }
 
     async init() {
       this.renderer.resize();
       this.hud.bind(this.levels.getAll());
       this._bindCanvasEvents();
+      this._bindKeyboardEvents();
       this._bindResizeEvents();
 
+      this.stateManager.subscribe((nextState) => {
+        this.hud.syncStateUI(
+          nextState,
+          this.levelState,
+          this.currentLevelIndex,
+          this.levels.getCount()
+        );
+      });
+
+      // Instantiate Level 1 cleanly behind Loading -> Main Menu
+      this._resetGameplayState(0);
+      this.hud.syncStateUI(
+        GAME_STATES.LOADING,
+        this.levelState,
+        this.currentLevelIndex,
+        this.levels.getCount()
+      );
+
       await this.assets.loadAll();
-      this.loadLevel(0);
-      this.lastTime = performance.now();
+      this.openMainMenu();
+
+      this.lastFrameTime = performance.now();
       requestAnimationFrame((ts) => this._loop(ts));
+    }
+
+    /**
+     * Resets every gameplay variable cleanly from the immutable level blueprint.
+     * Called by prepareLevel(), startLevel(), and restartLevel().
+     */
+    _resetGameplayState(index) {
+      const clamped = Math.max(0, Math.min(this.levels.getCount() - 1, index));
+      this.currentLevelIndex = clamped;
+      this.levelState = this.levels.instantiateLevel(clamped);
+      this.steam.clear();
+      this.hoverTile = null;
+      this._lastHudSyncTime = 0;
+      this.resetCamera();
+      this.hud.updateLevelMetadata(clamped, this.levels.getCount(), this.levelState);
+      this.hud.updateHover(null);
+    }
+
+    openMainMenu() {
+      this.stateManager.setState(GAME_STATES.MAIN_MENU);
+    }
+
+    openLevelSelection() {
+      this.stateManager.setState(GAME_STATES.LEVEL_SELECTION);
+    }
+
+    prepareLevel(index) {
+      this._resetGameplayState(index);
+      this.stateManager.setState(GAME_STATES.READY, { levelIndex: this.currentLevelIndex });
+      this.audio.playPing(560);
+    }
+
+    /**
+     * Starts a level (resets all gameplay variables and enters Playing).
+     */
+    startLevel(index = this.currentLevelIndex) {
+      this._resetGameplayState(index);
+      this.stateManager.setState(GAME_STATES.PLAYING, { levelIndex: this.currentLevelIndex });
+      this.audio.playPing(660);
+    }
+
+    /**
+     * Pauses active gameplay without altering gameplay timers/variables.
+     */
+    pauseGame() {
+      if (!this.stateManager.is(GAME_STATES.PLAYING)) return false;
+      this.audio.playPing(440);
+      return this.stateManager.setState(GAME_STATES.PAUSED);
+    }
+
+    /**
+     * Resumes gameplay from Paused state.
+     */
+    resumeGame() {
+      if (!this.stateManager.is(GAME_STATES.PAUSED)) return false;
+      this.audio.playPing(580);
+      return this.stateManager.setState(GAME_STATES.PLAYING);
+    }
+
+    /**
+     * Restarts the current level, ensuring all gameplay variables are reset.
+     */
+    restartLevel() {
+      this._resetGameplayState(this.currentLevelIndex);
+      this.stateManager.setState(GAME_STATES.PLAYING, { restarted: true });
+      this.audio.playPing(640);
+      return this.levelState;
+    }
+
+    /**
+     * Completes the active level and transitions to Level complete.
+     */
+    completeLevel(reason = "") {
+      if (!this.stateManager.is(GAME_STATES.PLAYING)) return false;
+      if (this.levelState) {
+        this.levelState.gameplay.outcomeReason =
+          reason || `Target survey protocol completed for ${this.levelState.blueprint.name}.`;
+        this.hud.updateLiveGameplayHUD(this.levelState);
+      }
+      this.audio.playPing(780);
+      return this.stateManager.setState(GAME_STATES.LEVEL_COMPLETE);
+    }
+
+    /**
+     * Transitions from Playing to Game over with a failure reason.
+     */
+    triggerGameOver(reason = "Geothermal containment failed.") {
+      if (!this.stateManager.is(GAME_STATES.PLAYING)) return false;
+      if (this.levelState) {
+        this.levelState.gameplay.outcomeReason = reason;
+        this.hud.updateLiveGameplayHUD(this.levelState);
+      }
+      this.audio.playPing(260);
+      return this.stateManager.setState(GAME_STATES.GAME_OVER, { reason });
+    }
+
+    toggleOption(key) {
+      this.options[key] = !this.options[key];
+      return this.options[key];
+    }
+
+    resetCamera() {
+      if (!this.levelState) return;
+      this.camera.userAdjusted = false;
+      this.camera.fitToGrid(
+        this.levelState.grid.cols,
+        this.levelState.grid.rows,
+        this.renderer.width,
+        this.renderer.height
+      );
     }
 
     _bindResizeEvents() {
@@ -1925,36 +2418,26 @@
       }
     }
 
-    loadLevel(index) {
-      const clamped = Math.max(0, Math.min(this.levels.getCount() - 1, index));
-      this.currentLevelIndex = clamped;
-      this.levelState = this.levels.instantiateLevel(clamped);
-      this.steam.clear();
-      this.hoverTile = null;
-      this.resetCamera();
-      this.hud.updateLevelInfo(clamped, this.levels.getCount(), this.levelState);
-      this.hud.updateHover(null);
-      this.audio.playPing(580 + clamped * 24);
-    }
-
-    stepLevel(delta) {
-      this.loadLevel(this.currentLevelIndex + delta);
-    }
-
-    toggleOption(key) {
-      this.options[key] = !this.options[key];
-      return this.options[key];
-    }
-
-    resetCamera() {
-      if (!this.levelState) return;
-      this.camera.userAdjusted = false;
-      this.camera.fitToGrid(
-        this.levelState.grid.cols,
-        this.levelState.grid.rows,
-        this.renderer.width,
-        this.renderer.height
-      );
+    _bindKeyboardEvents() {
+      window.addEventListener("keydown", (e) => {
+        const key = e.key.toLowerCase();
+        if (key === "p" || key === "escape") {
+          if (this.stateManager.is(GAME_STATES.PLAYING)) {
+            this.pauseGame();
+          } else if (this.stateManager.is(GAME_STATES.PAUSED)) {
+            this.resumeGame();
+          }
+        } else if (key === "r") {
+          if (
+            this.stateManager.is(GAME_STATES.PLAYING) ||
+            this.stateManager.is(GAME_STATES.PAUSED) ||
+            this.stateManager.is(GAME_STATES.LEVEL_COMPLETE) ||
+            this.stateManager.is(GAME_STATES.GAME_OVER)
+          ) {
+            this.restartLevel();
+          }
+        }
+      });
     }
 
     _bindCanvasEvents() {
@@ -2016,23 +2499,94 @@
       );
     }
 
-    _loop(timestamp) {
-      const dt = Math.min(0.05, Math.max(0, (timestamp - this.lastTime) / 1000));
-      this.lastTime = timestamp;
-      this.elapsed += dt;
+    _updatePlayingSimulation(dt) {
+      if (!this.levelState) return;
+      const bp = this.levelState.blueprint;
+      const gp = this.levelState.gameplay;
+      const ec = bp.eruptionConfig;
+      const bc = bp.batteryConfig;
 
-      if (this.levelState) {
-        this.steam.update(dt, this.levelState, this.elapsed);
+      gp.elapsedSeconds += dt;
 
-        // Oscillate eruption pressure around level baseline in sync with thermal cycle
-        const tel = this.levelState.telemetry;
-        const wave = Math.sin(this.elapsed * 1.1) * 14 + Math.sin(this.elapsed * 2.3) * 6;
-        tel.currentPressure = Math.max(40, Math.min(ENGINE_CONFIG.maxPressureKpa, tel.basePressure + wave));
-        if (this.elapsed - this._lastHudPressureUpdate >= 0.12) {
-          this._lastHudPressureUpdate = this.elapsed;
-          this.hud.updatePressure(tel.currentPressure);
+      // Update per-geyser eruption state machine
+      let activeEruptions = 0;
+      let activeWarnings = 0;
+      for (const g of this.levelState.geysers) {
+        g.cycleTimer += dt;
+        if (g.cycleTimer >= ec.cycleSeconds) {
+          g.cycleTimer -= ec.cycleSeconds;
+          g.hasCountedCurrentEruption = false;
+        }
+        const warnStart = ec.cycleSeconds - ec.warningSeconds - ec.eruptionSeconds;
+        const eruptStart = ec.cycleSeconds - ec.eruptionSeconds;
+
+        if (g.cycleTimer >= eruptStart) {
+          g.state = "erupting";
+          activeEruptions++;
+          if (!g.hasCountedCurrentEruption) {
+            g.hasCountedCurrentEruption = true;
+            gp.eruptionCount++;
+          }
+        } else if (g.cycleTimer >= warnStart) {
+          g.state = "warning";
+          activeWarnings++;
+        } else {
+          g.state = "calm";
         }
       }
+
+      // Compute eruption pressure from baseline + eruption surges
+      const surgeRatio =
+        (activeEruptions * 1.0 + activeWarnings * 0.35) /
+        Math.max(1, this.levelState.geysers.length);
+      const targetPressure =
+        ec.basePressureKpa +
+        (ec.peakPressureKpa - ec.basePressureKpa) * Math.min(1, surgeRatio * 1.45) +
+        Math.sin(gp.elapsedSeconds * 1.8) * 6;
+      gp.eruptionPressure += (targetPressure - gp.eruptionPressure) * Math.min(1, dt * 3.5);
+      gp.peakPressureObserved = Math.max(gp.peakPressureObserved, gp.eruptionPressure);
+
+      // Gentle battery telemetry drain per level's battery configuration
+      gp.batteryA = Math.max(0, gp.batteryA - bc.drainRateA * dt);
+      gp.batteryB = Math.max(0, gp.batteryB - bc.drainRateB * dt);
+
+      this.steam.update(dt, this.levelState, gp.elapsedSeconds);
+
+      if (gp.elapsedSeconds - this._lastHudSyncTime >= 0.1) {
+        this._lastHudSyncTime = gp.elapsedSeconds;
+        this.hud.updateLiveGameplayHUD(this.levelState);
+      }
+
+      // Check failure conditions
+      if (gp.batteryA <= 0 || gp.batteryB <= 0) {
+        this.triggerGameOver("Battery reserve depleted before survey completion.");
+      } else if (gp.eruptionCount > bp.objective.maxEruptionsAllowed) {
+        this.triggerGameOver(
+          `Exceeded maximum safe eruption limit (${bp.objective.maxEruptionsAllowed}) for ${bp.code}.`
+        );
+      }
+    }
+
+    _loop(timestamp) {
+      const dt = Math.min(0.05, Math.max(0, (timestamp - this.lastFrameTime) / 1000));
+      this.lastFrameTime = timestamp;
+
+      const currentState = this.stateManager.getState();
+
+      if (currentState === GAME_STATES.PLAYING) {
+        this._updatePlayingSimulation(dt);
+      } else if (currentState !== GAME_STATES.PAUSED && this.levelState) {
+        // Gentle idle basin motion for menu/ready backdrops; completely frozen when Paused
+        this.idleAnimTime += dt;
+        this.steam.update(dt, this.levelState, this.idleAnimTime);
+      }
+
+      const animTime =
+        currentState === GAME_STATES.PLAYING || currentState === GAME_STATES.PAUSED
+          ? this.levelState
+            ? this.levelState.gameplay.elapsedSeconds
+            : 0
+          : this.idleAnimTime;
 
       this.renderer.render({
         level: this.levelState,
@@ -2040,7 +2594,7 @@
         particles: this.steam.particles,
         hoverTile: this.hoverTile,
         options: this.options,
-        elapsed: this.elapsed,
+        animTime,
       });
 
       requestAnimationFrame((ts) => this._loop(ts));
@@ -2053,6 +2607,7 @@
   window.addEventListener("DOMContentLoaded", () => {
     const engine = new GameEngine();
     window.GeyserPlanimeter = engine;
+    window.GAME_STATES = GAME_STATES;
     engine.init();
   });
 })();
