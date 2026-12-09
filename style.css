@@ -691,6 +691,113 @@ button:disabled {
   color: #fecaca;
 }
 
+/* Tutorial Guide Card (Level 1: Calm Basin) */
+.tutorial-card {
+  position: absolute;
+  top: 2.85rem;
+  left: 0.75rem;
+  width: min(335px, calc(100% - 1.5rem));
+  background: rgba(11, 18, 28, 0.92);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 10px;
+  padding: 0.7rem 0.85rem;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+  z-index: 8;
+}
+
+.tutorial-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.btn-tutorial-toggle {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  padding: 0.16rem 0.45rem;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.tutorial-card h3 {
+  margin: 0.35rem 0 0.35rem 0;
+  font-size: 0.92rem;
+  color: #f8fafc;
+}
+
+.tutorial-intro {
+  margin: 0 0 0.5rem 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: #cbd5e1;
+}
+
+.tutorial-steps {
+  list-style: none;
+  margin: 0 0 0.55rem 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.tutorial-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  font-size: 0.73rem;
+  line-height: 1.38;
+  color: var(--text-muted);
+  padding: 0.3rem 0.4rem;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.tutorial-steps li.completed {
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #d1fae5;
+}
+
+.tutorial-steps li.completed .tut-check {
+  color: var(--accent-emerald);
+}
+
+.tut-check {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--accent-cyan);
+  flex-shrink: 0;
+}
+
+.tutorial-steps kbd {
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  padding: 0.04rem 0.28rem;
+  border-radius: 4px;
+  background: #0f172a;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  color: #f8fafc;
+}
+
+.tutorial-goal {
+  font-size: 0.73rem;
+  line-height: 1.4;
+  padding: 0.42rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  color: #a7f3d0;
+}
+
+.tutorial-goal code {
+  font-family: var(--font-mono);
+  color: #f8fafc;
+}
+
 @keyframes pulse {
   0%, 100% { opacity: 0.55; transform: scale(0.92); }
   50% { opacity: 1; transform: scale(1.1); }

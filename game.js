@@ -817,74 +817,63 @@
     {
       id: 1,
       code: "SEC-01",
-      name: "Upper Sinter Terrace",
+      name: "Calm Basin",
       description:
-        "A stable silica terrace with gentle thermal springs and starter planimeter anchors.",
+        "Beginner tutorial basin with a compact 10×8 grid, plenty of dual-battery energy, and no dangerous eruptions.",
       objective: {
-        targetAreaSqMeters: 85.0,
-        maxEruptionsAllowed: 6,
-        summary: "Capture 85.0 m² across the silica shelf while keeping eruptions below 6.",
+        targetAreaSqMeters: 45.0,
+        maxEruptionsAllowed: 99,
+        summary:
+          "Tutorial: Move the planimeter rig, trace off cyan territory, and close a boundary loop to reach exact 45.0 m² (18 cells).",
       },
       gridConfig: {
-        cols: 14,
-        rows: 10,
+        cols: 10,
+        rows: 8,
         seed: 1041,
         patches: [
-          { shape: "ellipse", type: "pool", cx: 4, cy: 5, rx: 1.9, ry: 1.5 },
-          { shape: "ellipse", type: "sulfur", cx: 10, cy: 3, rx: 2.1, ry: 1.5 },
+          { shape: "ellipse", type: "pool", cx: 2, cy: 6, rx: 1.4, ry: 1.0 },
         ],
       },
-      batteryConfig: { initialA: 100, maxA: 100, normalStepCostA: 0, dashCostA: 2, regenRateA: 1.5, initialB: 100, maxB: 100, normalStepCostB: 0, dashCostB: 8, regenRateB: 3.5, lowThresholdPct: 25 },
-      dashConfig: { stepDuration: 0.055, batteryCost: 8, cooldownSeconds: 0.5, burstSteps: 3, defaultBattery: "B" },
+      batteryConfig: { initialA: 150, maxA: 150, normalStepCostA: 0, dashCostA: 2, regenRateA: 3.0, initialB: 150, maxB: 150, normalStepCostB: 0, dashCostB: 6, regenRateB: 5.0, lowThresholdPct: 20 },
+      dashConfig: { stepDuration: 0.055, batteryCost: 6, cooldownSeconds: 0.45, burstSteps: 3, defaultBattery: "B" },
       geyserLocations: [
-        { col: 4, row: 5, name: "Old Beacon", pressure: 1.0, phase: 0.2 },
-        { col: 10, row: 6, name: "East Spout", pressure: 0.85, phase: 2.1 },
+        { col: 2, row: 6, name: "Warm Spring Vent", pressure: 0.4, phase: 0.2 },
       ],
       eruptionConfig: {
-        calmSeconds: 9.0,
-        buildingSeconds: 4.5,
-        warningSeconds: 4.0,
-        eruptionSeconds: 2.5,
-        recoverySeconds: 3.0,
-        cycleSeconds: 23.0,
-        basePressureKpa: 105,
-        peakPressureKpa: 190,
+        eruptionsDisabled: true,
+        calmSeconds: 60.0,
+        buildingSeconds: 0,
+        warningSeconds: 0,
+        eruptionSeconds: 0,
+        recoverySeconds: 0,
+        cycleSeconds: 60.0,
+        basePressureKpa: 65,
+        peakPressureKpa: 75,
         criticalThresholdKpa: 280,
-        blockedRoutes: [
-          { col: 8, row: 6 },
-          { col: 9, row: 6 },
-          { col: 11, row: 6 },
-        ],
+        blockedRoutes: [],
       },
-      hotSprings: [{ col: 4.2, row: 5.1, rx: 1.75, ry: 1.35, label: "Blue Pool" }],
+      hotSprings: [{ col: 2.0, row: 6.1, rx: 1.35, ry: 0.95, label: "Warm Spring" }],
       rocks: [
-        { col: 1.5, row: 1.6, scale: 0.95, rot: 0.3 },
-        { col: 11.4, row: 2.3, scale: 1.1, rot: 1.2 },
-        { col: 12.2, row: 8.1, scale: 0.85, rot: 2.4 },
-        { col: 1.4, row: 8.5, scale: 0.9, rot: -0.6 },
+        { col: 1.2, row: 1.2, scale: 0.9, rot: 0.3 },
+        { col: 8.6, row: 1.4, scale: 0.95, rot: 1.1 },
+        { col: 8.7, row: 6.5, scale: 0.85, rot: 2.2 },
       ],
       vents: [
-        { col: 2, row: 2, intensity: 0.7 },
-        { col: 8, row: 3, intensity: 0.9 },
-        { col: 11, row: 7, intensity: 0.65 },
+        { col: 7, row: 6, intensity: 0.5 },
       ],
       rigs: [
-        { col: 2, row: 7, label: "RIG-A1", angle: -0.4, battery: "A" },
-        { col: 7, row: 5, label: "RIG-B2", angle: 0.6, battery: "B" },
+        { col: 1, row: 5, label: "RIG-A1", angle: 0, battery: "A" },
       ],
-      warnings: [
-        { col: 9, row: 6, severity: "amber", label: "VENT ZONE" },
-        { col: 5, row: 4, severity: "red", label: "BOIL" },
-      ],
+      warnings: [],
       boundaries: [
         {
-          label: "Survey Alpha",
+          label: "Starter Survey",
           color: "#38bdf8",
           points: [
-            { col: 2, row: 4 },
-            { col: 6, row: 4 },
-            { col: 6, row: 8 },
-            { col: 2, row: 8 },
+            { col: 1, row: 2 },
+            { col: 4, row: 2 },
+            { col: 4, row: 5 },
+            { col: 1, row: 5 },
           ],
         },
       ],
@@ -1842,6 +1831,21 @@
       const gp = levelState.gameplay;
       const grid = levelState.grid;
       const es = levelState.eruptionState;
+
+      // Tutorial / benign basins keep pressure steady in Calm without dangerous eruptions
+      if (ec.eruptionsDisabled) {
+        es.phase = ERUPTION_PHASES.CALM;
+        gp.eruptionPhase = ERUPTION_PHASES.CALM;
+        gp.phaseRemainingSeconds = 0;
+        gp.warningCountdownSeconds = 0;
+        const steadyPressure = ec.basePressureKpa + Math.sin(gp.elapsedSeconds * 1.1) * 3;
+        gp.eruptionPressure += (steadyPressure - gp.eruptionPressure) * Math.min(1, dt * 3.5);
+        gp.peakPressureObserved = Math.max(gp.peakPressureObserved, gp.eruptionPressure);
+        for (const g of levelState.geysers) {
+          g.state = "calm";
+        }
+        return;
+      }
 
       es.cycleTimer += dt;
       if (es.cycleTimer >= ec.cycleSeconds) {
@@ -3025,6 +3029,7 @@
 
       this._drawTerrain(ctx, level.grid, ts, animTime);
       this._drawCellStates(ctx, level.grid, ts, animTime);
+      this._drawRoutePreWarnings(ctx, level, ts, animTime);
       this._drawHotSprings(ctx, level.hotSprings, ts, animTime);
 
       if (options.showGrid) {
@@ -3192,10 +3197,15 @@
             ctx.lineWidth = 1.5;
             ctx.strokeRect(x + 3, y + 3, ts - 6, ts - 6);
           } else if (tile.state === CELL_STATES.HAZARD_ZONE) {
-            ctx.fillStyle = "rgba(239, 68, 68, 0.12)";
+            const surge = tile.steamHazardTimer > 0 ? 0.12 + 0.08 * Math.sin(elapsed * 6.0 + col) : 0;
+            ctx.fillStyle = tile.steamHazardTimer > 0
+              ? `rgba(249, 115, 22, ${(0.18 + surge).toFixed(3)})`
+              : "rgba(239, 68, 68, 0.12)";
             ctx.fillRect(x + 1, y + 1, ts - 2, ts - 2);
-            ctx.strokeStyle = "rgba(248, 113, 113, 0.25)";
-            ctx.lineWidth = 1;
+            ctx.strokeStyle = tile.steamHazardTimer > 0
+              ? "rgba(251, 146, 60, 0.55)"
+              : "rgba(248, 113, 113, 0.25)";
+            ctx.lineWidth = tile.steamHazardTimer > 0 ? 1.4 : 1;
             ctx.beginPath();
             ctx.moveTo(x + 6, y + ts - 6);
             ctx.lineTo(x + ts - 6, y + 6);
@@ -3210,17 +3220,71 @@
             ctx.strokeRect(x + 2, y + 2, ts - 4, ts - 4);
             ctx.setLineDash([]);
           } else if (tile.state === CELL_STATES.STEAM_BLOCKED) {
-            const mist = 0.22 + 0.08 * Math.sin(elapsed * 3.0 + col * 0.7 + row);
+            const mist = 0.28 + 0.1 * Math.sin(elapsed * 3.8 + col * 0.7 + row);
             ctx.fillStyle = `rgba(226, 232, 240, ${mist.toFixed(3)})`;
             ctx.fillRect(x + 1, y + 1, ts - 2, ts - 2);
-            ctx.strokeStyle = "rgba(248, 250, 252, 0.45)";
-            ctx.lineWidth = 1.25;
-            ctx.setLineDash([3, 4]);
-            ctx.strokeRect(x + 3, y + 3, ts - 6, ts - 6);
+            // Red-amber steam blockade diagonal hatch + crisp barrier border
+            ctx.strokeStyle = "rgba(248, 113, 113, 0.68)";
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(x + 5, y + ts - 5);
+            ctx.lineTo(x + ts - 5, y + 5);
+            ctx.moveTo(x + 5, y + 5);
+            ctx.lineTo(x + ts - 5, y + ts - 5);
+            ctx.stroke();
+            ctx.strokeStyle = "rgba(248, 250, 252, 0.78)";
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 3]);
+            ctx.strokeRect(x + 2, y + 2, ts - 4, ts - 4);
             ctx.setLineDash([]);
+            ctx.font = "700 8px 'Cascadia Code', monospace";
+            ctx.textAlign = "center";
+            ctx.fillStyle = "rgba(254, 226, 226, 0.9)";
+            ctx.fillText("STEAM", x + ts / 2, y + ts - 5);
           }
           ctx.restore();
         }
+      }
+    }
+
+    _drawRoutePreWarnings(ctx, level, ts, elapsed) {
+      const ec = level.blueprint.eruptionConfig;
+      const phase = level.gameplay.eruptionPhase;
+      if (
+        !ec ||
+        ec.eruptionsDisabled ||
+        !ec.blockedRoutes ||
+        ec.blockedRoutes.length === 0 ||
+        (phase !== ERUPTION_PHASES.BUILDING && phase !== ERUPTION_PHASES.WARNING)
+      ) {
+        return;
+      }
+
+      const isUrgent = phase === ERUPTION_PHASES.WARNING;
+      const pulse = 0.35 + 0.35 * Math.sin(elapsed * (isUrgent ? 7.5 : 3.2));
+      for (const cell of ec.blockedRoutes) {
+        if (!level.grid.isInBounds(cell.col, cell.row)) continue;
+        const x = cell.col * ts;
+        const y = cell.row * ts;
+        ctx.save();
+        ctx.fillStyle = isUrgent
+          ? `rgba(245, 158, 11, ${(0.18 + pulse * 0.16).toFixed(3)})`
+          : `rgba(245, 158, 11, ${(0.08 + pulse * 0.08).toFixed(3)})`;
+        ctx.fillRect(x + 2, y + 2, ts - 4, ts - 4);
+        ctx.strokeStyle = isUrgent
+          ? `rgba(251, 191, 36, ${(0.6 + pulse * 0.35).toFixed(3)})`
+          : "rgba(251, 191, 36, 0.42)";
+        ctx.lineWidth = isUrgent ? 1.8 : 1.2;
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(x + 3, y + 3, ts - 6, ts - 6);
+        ctx.setLineDash([]);
+        if (isUrgent) {
+          ctx.font = "700 9px 'Cascadia Code', monospace";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#fde68a";
+          ctx.fillText("VENT!", x + ts / 2, y + ts / 2 + 3);
+        }
+        ctx.restore();
       }
     }
 
@@ -3399,13 +3463,34 @@
 
         ctx.save();
         if (geyser.state === "erupting") {
-          ctx.strokeStyle = `rgba(56, 189, 248, ${0.55 + wave * 0.4})`;
-          ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
-          ctx.lineWidth = 2.6;
+          const shockR = ts * (0.72 + ((elapsed * 1.8 + geyser.phase) % 1) * 0.65);
+          ctx.strokeStyle = `rgba(248, 113, 113, ${0.42 + wave * 0.35})`;
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.arc(cx, cy, shockR, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(56, 189, 248, ${0.65 + wave * 0.35})`;
+          ctx.fillStyle = "rgba(56, 189, 248, 0.22)";
+          ctx.lineWidth = 2.8;
           ctx.beginPath();
           ctx.arc(cx, cy, ts * (0.58 + wave * 0.32), 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
+
+          // Visible upward geothermal steam plume jet
+          const plumeGrad = ctx.createLinearGradient(cx, cy, cx, cy - ts * 1.15);
+          plumeGrad.addColorStop(0, "rgba(224, 242, 254, 0.75)");
+          plumeGrad.addColorStop(0.5, "rgba(56, 189, 248, 0.42)");
+          plumeGrad.addColorStop(1, "rgba(226, 232, 240, 0)");
+          ctx.fillStyle = plumeGrad;
+          ctx.beginPath();
+          ctx.moveTo(cx - ts * 0.16, cy);
+          ctx.lineTo(cx - ts * (0.34 + wave * 0.08), cy - ts * 1.12);
+          ctx.lineTo(cx + ts * (0.34 + wave * 0.08), cy - ts * 1.12);
+          ctx.lineTo(cx + ts * 0.16, cy);
+          ctx.closePath();
+          ctx.fill();
         } else if (geyser.state === "warning") {
           ctx.strokeStyle = `rgba(245, 158, 11, ${0.5 + wave * 0.45})`;
           ctx.lineWidth = 2.2;
@@ -3896,8 +3981,18 @@
         hudBatteryBVal: document.getElementById("hudBatteryBVal"),
         hudBatteryBPct: document.getElementById("hudBatteryBPct"),
         batteryBBar: document.getElementById("batteryBBar"),
+        pressureWidget: document.getElementById("pressureWidget"),
+        hudEruptionPhase: document.getElementById("hudEruptionPhase"),
+        hudWarningTimer: document.getElementById("hudWarningTimer"),
         hudPressureVal: document.getElementById("hudPressureVal"),
         pressureBar: document.getElementById("pressureBar"),
+        tutorialPanel: document.getElementById("tutorialPanel"),
+        tutorialToggleBtn: document.getElementById("tutorialToggleBtn"),
+        tutorialBody: document.getElementById("tutorialBody"),
+        tutStepMove: document.getElementById("tutStepMove"),
+        tutStepTrace: document.getElementById("tutStepTrace"),
+        tutStepClose: document.getElementById("tutStepClose"),
+        tutStepBattery: document.getElementById("tutStepBattery"),
         statePulseDot: document.getElementById("statePulseDot"),
         stateBadgeText: document.getElementById("stateBadgeText"),
         sectorStatusText: document.getElementById("sectorStatusText"),
@@ -4065,6 +4160,13 @@
       this.el.dpadRightBtn.addEventListener("click", () =>
         this.engine.moveRigDirection(CARDINAL_DIRS.RIGHT)
       );
+
+      if (this.el.tutorialToggleBtn && this.el.tutorialBody) {
+        this.el.tutorialToggleBtn.addEventListener("click", () => {
+          const collapsed = this.el.tutorialBody.classList.toggle("hidden");
+          this.el.tutorialToggleBtn.textContent = collapsed ? "Show Guide" : "Hide Guide";
+        });
+      }
     }
 
     _renderLevelCards(levels, selectedIndex) {
@@ -4080,7 +4182,7 @@
             <span class="level-card-meta">${bp.gridConfig.cols}×${bp.gridConfig.rows} • ${bp.geyserLocations.length} Geysers</span>
           </div>
           <div class="level-card-title">${bp.id}. ${bp.name}</div>
-          <div class="level-card-meta">Target: ${bp.objective.targetAreaSqMeters.toFixed(0)} m² | Bat: ${bp.batteryConfig.initialA}/${bp.batteryConfig.maxA} &amp; ${bp.batteryConfig.initialB}/${bp.batteryConfig.maxB} | Cycle: ${bp.eruptionConfig.cycleSeconds}s</div>
+          <div class="level-card-meta">Target: ${bp.objective.targetAreaSqMeters.toFixed(0)} m² | Bat: ${bp.batteryConfig.initialA}/${bp.batteryConfig.maxA} &amp; ${bp.batteryConfig.initialB}/${bp.batteryConfig.maxB} | ${bp.eruptionConfig.eruptionsDisabled ? "Tutorial (Calm)" : `Cycle: ${bp.eruptionConfig.cycleSeconds}s`}</div>
         `;
         btn.addEventListener("click", () => this.engine.prepareLevel(idx));
         this.el.levelCardsGrid.appendChild(btn);
@@ -4128,6 +4230,13 @@
       const showOverlay = state !== GAME_STATES.PLAYING;
       this.el.stateOverlayLayer.classList.toggle("inactive", !showOverlay);
 
+      if (this.el.tutorialPanel) {
+        const showTutorial = Boolean(
+          state === GAME_STATES.PLAYING && levelState && levelState.blueprint.id === 1
+        );
+        this.el.tutorialPanel.classList.toggle("hidden", !showTutorial);
+      }
+
       if (state === GAME_STATES.LOADING) {
         this.el.panelLoading.classList.remove("hidden");
       } else if (state === GAME_STATES.MAIN_MENU) {
@@ -4143,7 +4252,9 @@
         this.el.readyGridStat.textContent = `${bp.gridConfig.cols} × ${bp.gridConfig.rows}`;
         this.el.readyTargetStat.textContent = `${bp.objective.targetAreaSqMeters.toFixed(1)} m²`;
         this.el.readyBatteryStat.textContent = `${bp.batteryConfig.initialA}/${bp.batteryConfig.maxA} & ${bp.batteryConfig.initialB}/${bp.batteryConfig.maxB}`;
-        this.el.readyEruptionStat.textContent = `${bp.geyserLocations.length} / ${bp.eruptionConfig.cycleSeconds}s`;
+        this.el.readyEruptionStat.textContent = bp.eruptionConfig.eruptionsDisabled
+          ? "Calm (Tutorial)"
+          : `${bp.geyserLocations.length} / ${bp.eruptionConfig.cycleSeconds}s`;
         this.el.panelReady.classList.remove("hidden");
       } else if (state === GAME_STATES.PAUSED && levelState) {
         this.el.pausedLevelTitle.textContent = `${levelState.blueprint.code}: ${levelState.blueprint.name}`;
@@ -4187,7 +4298,9 @@
 
       this.el.metricGrid.textContent = `${bp.gridConfig.cols} × ${bp.gridConfig.rows}`;
       this.el.metricGeysers.textContent = String(levelState.geysers.length);
-      this.el.metricCycle.textContent = `${bp.eruptionConfig.cycleSeconds}s`;
+      this.el.metricCycle.textContent = bp.eruptionConfig.eruptionsDisabled
+        ? "Calm"
+        : `${bp.eruptionConfig.cycleSeconds}s`;
       this.el.metricCritical.textContent = `${bp.eruptionConfig.criticalThresholdKpa} kPa`;
       this.el.metricRigs.textContent = String(levelState.rigs.length);
       this.el.metricSprings.textContent = String(levelState.hotSprings.length);
@@ -4282,8 +4395,66 @@
       this.el.hudPressureVal.textContent = `${kpa} kPa`;
       this.el.pressureBar.style.width = `${pPct.toFixed(1)}%`;
 
+      // Update 5-phase Eruption Pressure status badge & warning countdown timer
+      const ec = levelState.blueprint.eruptionConfig;
+      const phase = gp.eruptionPhase || ERUPTION_PHASES.CALM;
+      if (this.el.hudEruptionPhase && this.el.hudWarningTimer && this.el.pressureWidget) {
+        this.el.hudEruptionPhase.classList.remove("calm", "building", "warning", "erupting", "recovery");
+        this.el.pressureWidget.classList.remove("phase-warning", "phase-erupting");
+
+        if (ec.eruptionsDisabled) {
+          this.el.hudEruptionPhase.textContent = "Calm (Tutorial)";
+          this.el.hudEruptionPhase.classList.add("calm");
+          this.el.hudWarningTimer.textContent = "No Hazards";
+          this.el.hudWarningTimer.classList.remove("urgent");
+        } else {
+          this.el.hudEruptionPhase.textContent = phase;
+          let timerLabel = "";
+          if (phase === ERUPTION_PHASES.CALM) {
+            this.el.hudEruptionPhase.classList.add("calm");
+            timerLabel = `Warn ${(gp.warningCountdownSeconds - ec.warningSeconds).toFixed(1)}s`;
+          } else if (phase === ERUPTION_PHASES.BUILDING) {
+            this.el.hudEruptionPhase.classList.add("building");
+            timerLabel = `Erupt ${gp.warningCountdownSeconds.toFixed(1)}s`;
+          } else if (phase === ERUPTION_PHASES.WARNING) {
+            this.el.hudEruptionPhase.classList.add("warning");
+            this.el.pressureWidget.classList.add("phase-warning");
+            timerLabel = `ERUPT IN ${gp.warningCountdownSeconds.toFixed(1)}s`;
+          } else if (phase === ERUPTION_PHASES.ERUPTING) {
+            this.el.hudEruptionPhase.classList.add("erupting");
+            this.el.pressureWidget.classList.add("phase-erupting");
+            timerLabel = `ACTIVE ${gp.phaseRemainingSeconds.toFixed(1)}s`;
+          } else {
+            this.el.hudEruptionPhase.classList.add("recovery");
+            timerLabel = `Calm ${gp.phaseRemainingSeconds.toFixed(1)}s`;
+          }
+          this.el.hudWarningTimer.textContent = timerLabel;
+          this.el.hudWarningTimer.classList.toggle(
+            "urgent",
+            phase === ERUPTION_PHASES.WARNING || phase === ERUPTION_PHASES.ERUPTING
+          );
+        }
+      }
+
+      // Sync Level 1 Calm Basin tutorial checklist steps
+      if (levelState.blueprint.id === 1 && gp.tutorialProgress) {
+        this._syncTutorialStep(this.el.tutStepMove, gp.tutorialProgress.moved);
+        this._syncTutorialStep(this.el.tutStepTrace, gp.tutorialProgress.traced);
+        this._syncTutorialStep(this.el.tutStepClose, gp.tutorialProgress.closed);
+        this._syncTutorialStep(this.el.tutStepBattery, true);
+      }
+
       this.el.hudTimerText.textContent = formatTime(gp.elapsedSeconds);
       this.el.hudEruptionCount.textContent = String(gp.eruptionCount);
+    }
+
+    _syncTutorialStep(el, done) {
+      if (!el) return;
+      el.classList.toggle("completed", Boolean(done));
+      const check = el.querySelector(".tut-check");
+      if (check) {
+        check.textContent = done ? "✓" : "○";
+      }
     }
 
     _syncBatteryGauge(val, max, lowThresholdPct, widgetEl, valEl, pctEl, barEl, alertEl, baseFillClass) {
@@ -4371,6 +4542,7 @@
       this.levels = new LevelRegistry(LEVEL_BLUEPRINTS);
       this.camera = new CameraController();
       this.steam = new SteamSystem();
+      this.eruptionSystem = new EruptionSystem();
       this.playerRig = new PlanimeterRigController(this.audio, this.steam);
       this.renderer = new CanvasRenderer(this.canvas, this.viewportEl, this.assets);
       this.hud = new HUDController(this);
@@ -4438,9 +4610,18 @@
       const clamped = Math.max(0, Math.min(this.levels.getCount() - 1, index));
       this.currentLevelIndex = clamped;
       this.levelState = this.levels.instantiateLevel(clamped);
+      this.levelState.gameplay.tutorialProgress = {
+        moved: false,
+        traced: false,
+        closed: false,
+      };
       this.steam.clear();
       const startRig = this.levelState.rigs[0] || { col: 0, row: 0 };
       this.playerRig.reset(startRig.col, startRig.row);
+      if (this.hud.el.tutorialBody && this.hud.el.tutorialToggleBtn) {
+        this.hud.el.tutorialBody.classList.remove("hidden");
+        this.hud.el.tutorialToggleBtn.textContent = "Hide Guide";
+      }
       this.hoverTile = null;
       this._lastHudSyncTime = 0;
       this._pendingCompleteTimer = null;
@@ -4897,56 +5078,41 @@
       gp.elapsedSeconds += dt;
       grid.tickTemporaryBlocks(dt);
 
-      // Update per-geyser eruption state machine
-      let activeEruptions = 0;
-      let activeWarnings = 0;
-      for (const g of this.levelState.geysers) {
-        g.cycleTimer += dt;
-        if (g.cycleTimer >= ec.cycleSeconds) {
-          g.cycleTimer -= ec.cycleSeconds;
-          g.hasCountedCurrentEruption = false;
+      // Update 5-phase Geothermal Eruption Pressure Cycle & Route Blocking
+      this.eruptionSystem.update(dt, this.levelState, this.playerRig, (nextPhase) => {
+        if (nextPhase === ERUPTION_PHASES.WARNING) {
+          this.hud.showTraceFeedback(
+            "ERUPTION WARNING: Geothermal pressure spiking — steer clear of yellow vent routes!",
+            "error"
+          );
+          this.audio.playPing(520);
+        } else if (nextPhase === ERUPTION_PHASES.ERUPTING) {
+          // Clear queued click-paths so the rig doesn't blindly walk into newly blocked routes
+          this.playerRig.queuedDirs.length = 0;
+          this.hud.showTraceFeedback(
+            "ACTIVE ERUPTION: Steam routes temporarily blocked & thermal hazard zones active!",
+            "error"
+          );
+          this.audio.playPing(195);
+        } else if (nextPhase === ERUPTION_PHASES.RECOVERY) {
+          this.hud.showTraceFeedback(
+            "RECOVERY: Basin pressure subsiding — steam barriers dissipating.",
+            "success"
+          );
         }
-        const warnStart = ec.cycleSeconds - ec.warningSeconds - ec.eruptionSeconds;
-        const eruptStart = ec.cycleSeconds - ec.eruptionSeconds;
+      });
 
-        if (g.cycleTimer >= eruptStart) {
-          g.state = "erupting";
-          activeEruptions++;
-          if (!g.hasCountedCurrentEruption) {
-            g.hasCountedCurrentEruption = true;
-            gp.eruptionCount++;
-            // Temporarily steam-block orthogonal adjacent cells during eruption surge
-            const dirs = [
-              [1, 0],
-              [-1, 0],
-              [0, 1],
-              [0, -1],
-            ];
-            for (const [dc, dr] of dirs) {
-              const nc = g.col + dc;
-              const nr = g.row + dr;
-              const adjState = grid.getCellState(nc, nr);
-              if (
-                adjState &&
-                adjState !== CELL_STATES.GEYSER_ZONE &&
-                adjState !== CELL_STATES.SAFE_ZONE
-              ) {
-                grid.setTemporarySteamBlock(nc, nr, ec.eruptionSeconds);
-              }
-            }
-          }
-        } else if (g.cycleTimer >= warnStart) {
-          g.state = "warning";
-          activeWarnings++;
-        } else {
-          g.state = "calm";
+      // Track tutorial milestones when playing Level 1 (Calm Basin)
+      if (bp.id === 1 && gp.tutorialProgress) {
+        const startRig = this.levelState.rigs[0] || { col: 1, row: 5 };
+        if (this.playerRig.col !== startRig.col || this.playerRig.row !== startRig.row) {
+          gp.tutorialProgress.moved = true;
         }
-      }
-
-      // Periodically pulse active high-intensity steam vents as temporary steam-blocked zones
-      for (const v of this.levelState.vents) {
-        if (v.intensity >= 0.88 && Math.sin(gp.elapsedSeconds * 0.8 + v.col) > 0.4) {
-          grid.setTemporarySteamBlock(v.col, v.row, 1.5);
+        if (this.playerRig.activePath.length > 0 || gp.validCaptures > 0) {
+          gp.tutorialProgress.traced = true;
+        }
+        if (gp.validCaptures > 0) {
+          gp.tutorialProgress.closed = true;
         }
       }
 
@@ -4974,17 +5140,6 @@
         }
       }
 
-      // Compute eruption pressure from baseline + eruption surges
-      const surgeRatio =
-        (activeEruptions * 1.0 + activeWarnings * 0.35) /
-        Math.max(1, this.levelState.geysers.length);
-      const targetPressure =
-        ec.basePressureKpa +
-        (ec.peakPressureKpa - ec.basePressureKpa) * Math.min(1, surgeRatio * 1.45) +
-        Math.sin(gp.elapsedSeconds * 1.8) * 6;
-      gp.eruptionPressure += (targetPressure - gp.eruptionPressure) * Math.min(1, dt * 3.5);
-      gp.peakPressureObserved = Math.max(gp.peakPressureObserved, gp.eruptionPressure);
-
       // Battery recharge: rapid recharge inside Safe zones, gentle trickle for Battery B when not dashing
       const rigCellState = grid.getCellState(this.playerRig.col, this.playerRig.row);
       const inSafeZone = rigCellState === CELL_STATES.SAFE_ZONE;
@@ -5002,8 +5157,8 @@
         this.hud.updateLiveGameplayHUD(this.levelState);
       }
 
-      // Check eruption limit failure condition (normal movement continues even when dash battery is low)
-      if (gp.eruptionCount > bp.objective.maxEruptionsAllowed) {
+      // Check eruption limit failure condition (skipped in tutorial basins where eruptions are disabled)
+      if (!ec.eruptionsDisabled && gp.eruptionCount > bp.objective.maxEruptionsAllowed) {
         this.triggerGameOver(
           `Exceeded maximum safe eruption limit (${bp.objective.maxEruptionsAllowed}) for ${bp.code}.`
         );

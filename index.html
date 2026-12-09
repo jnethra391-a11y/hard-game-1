@@ -132,6 +132,49 @@
 
         <div class="trace-feedback hidden" id="traceFeedbackBanner" role="status" aria-live="polite"></div>
 
+        <!-- Beginner Tutorial Overlay Card (Level 1: Calm Basin) -->
+        <aside class="tutorial-card hidden" id="tutorialPanel" aria-label="Calm Basin Tutorial Guide">
+          <div class="tutorial-header">
+            <span class="pill">TUTORIAL • LEVEL 1</span>
+            <button id="tutorialToggleBtn" class="btn-tutorial-toggle" type="button">Hide Guide</button>
+          </div>
+          <h3>Calm Basin — Planimeter Training</h3>
+          <div class="tutorial-body" id="tutorialBody">
+            <p class="tutorial-intro">
+              This calm geothermal basin has <strong>no dangerous eruptions</strong>. Practice surveying at your own pace.
+            </p>
+            <ul class="tutorial-steps" id="tutorialStepsList">
+              <li id="tutStepMove">
+                <span class="tut-check">&#9675;</span>
+                <div>
+                  <strong>1. Grid Navigation &amp; Movement:</strong> Use <kbd>WASD</kbd>, <kbd>Arrows</kbd>, click any tile, or use the D-pad to move cell-by-cell.
+                </div>
+              </li>
+              <li id="tutStepTrace">
+                <span class="tut-check">&#9675;</span>
+                <div>
+                  <strong>2. Boundary Wheel Tracing:</strong> Roll off your cyan territory onto unclaimed silica tiles to lay a golden boundary line.
+                </div>
+              </li>
+              <li id="tutStepClose">
+                <span class="tut-check">&#9675;</span>
+                <div>
+                  <strong>3. Closing Boundaries &amp; Capture:</strong> Loop back onto your cyan territory (or close a 4+ step loop) to enclose and capture grid cells!
+                </div>
+              </li>
+              <li id="tutStepBattery">
+                <span class="tut-check">&#10003;</span>
+                <div>
+                  <strong>4. Dual Batteries (Dash Optional):</strong> <em>Battery A</em> tracks Drive Core (0 cost here); <em>Battery B</em> powers optional <kbd>Shift</kbd>/<kbd>Space</kbd> speed dashes. Plenty of energy (150/150) is provided.
+                </div>
+              </li>
+            </ul>
+            <div class="tutorial-goal" id="tutorialGoalBox">
+              <strong>Completion Condition:</strong> Each grid cell = <code>2.5 m²</code>. Capture <strong>exact 45.0 m²</strong> (18 cells total, <code>0.0 m²</code> remaining) without overshooting!
+            </div>
+          </div>
+        </aside>
+
         <div class="viewport-badge bottom-left" id="coordsBadge">
           Tile: <strong id="hoverTileText">--,--</strong>
           <span class="divider">|</span>
