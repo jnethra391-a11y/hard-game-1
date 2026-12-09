@@ -57,6 +57,10 @@
           <span class="hud-value" id="hudCapturedArea">0.0 m²</span>
           <span class="hud-target">Target: <strong id="hudTargetArea">0.0 m²</strong></span>
         </div>
+        <div class="hud-meta-pair">
+          <span>Remaining: <strong id="hudRemainingArea">0.0 m²</strong></span>
+          <span>Accuracy: <strong id="hudCaptureAccuracy">100%</strong></span>
+        </div>
         <div class="meter-track">
           <div class="meter-fill territory-fill" id="territoryBar" style="width: 0%;"></div>
         </div>
@@ -111,6 +115,8 @@
           <span class="divider">|</span>
           Eruptions: <strong id="hudEruptionCount">0</strong>
         </div>
+
+        <div class="trace-feedback hidden" id="traceFeedbackBanner" role="status" aria-live="polite"></div>
 
         <div class="viewport-badge bottom-left" id="coordsBadge">
           Tile: <strong id="hoverTileText">--,--</strong>
@@ -210,10 +216,10 @@
             <h2 id="completeLevelTitle">Sector Stabilized</h2>
             <p class="overlay-desc" id="completeSummaryText"></p>
             <dl class="overlay-stats">
-              <div><dt>Captured Area</dt><dd id="completeCapturedStat">--</dd></div>
+              <div><dt>Captured / Target</dt><dd id="completeCapturedStat">--</dd></div>
+              <div><dt>Capture Accuracy</dt><dd id="completeAccuracyStat">--</dd></div>
               <div><dt>Time Elapsed</dt><dd id="completeTimeStat">--</dd></div>
               <div><dt>Battery A / B</dt><dd id="completeBatteryStat">--</dd></div>
-              <div><dt>Peak Pressure</dt><dd id="completePressureStat">--</dd></div>
             </dl>
             <div class="overlay-actions">
               <button id="completeNextBtn" class="btn-primary" type="button">Next Level</button>

@@ -1645,6 +1645,11 @@
           elapsedSeconds: 0,
           capturedArea,
           targetArea: bp.objective.targetAreaSqMeters,
+          remainingArea: Math.max(0, bp.objective.targetAreaSqMeters - capturedArea),
+          captureAttempts: 0,
+          validCaptures: 0,
+          accuracyScoreSum: 0,
+          captureAccuracy: 100,
           batteryA: bp.batteryConfig.initialA,
           batteryB: bp.batteryConfig.initialB,
           eruptionPressure: bp.eruptionConfig.basePressureKpa,
@@ -1884,9 +1889,10 @@
       }
     }
 
-    update(dt, levelState, onTerritoryCaptured) {
+    update(dt, levelState, onTraceAttempt) {
       if (!levelState) return;
       const grid = levelState.grid;
+      const gp = levelState.gameplay;
       const cs = grid.cellSize;
 
       // Decay visual feedback effects and wheel tracks
@@ -1915,6 +1921,16 @@
         for (const node of this.activePath) {
           if (grid.getCellState(node.col, node.row) === CELL_STATES.STEAM_BLOCKED) {
             this.invalidateActiveTrace(grid, "STEAM RUPTURE");
+            if (onTraceAttempt) {
+              onTraceAttempt({
+                valid: false,
+                reasonCode: "STEAM RUPTURE",
+                reason: "Steam burst ruptured your active boundary trace. Try again!",
+                gainedArea: 0,
+                capturedCount: 0,
+                overshootSqMeters: 0,
+              });
+            }
             break;
           }
         }
@@ -1941,7 +1957,7 @@
         }
 
         if (this.moveProgress >= 1) {
-          this._completeStep(grid, onTerritoryCaptured);
+          this._completeStep(grid, gp, onTraceAttempt);
         }
       }
 
@@ -2027,7 +2043,7 @@
       return true;
     }
 
-    _completeStep(grid, onTerritoryCaptured) {
+    _completeStep(grid, gp, onTraceAttempt) {
       const prevCol = this.col;
       const prevRow = this.row;
       this.col = this.toCol;
@@ -2071,36 +2087,22 @@
         }
       }
 
+      const remainingAreaSqM = Math.max(
+        0,
+        gp.targetArea - grid.calculateTerritoryAreaSqMeters()
+      );
+
       // 3. Reached a Safe zone or Player territory boundary point -> validate & claim!
       if (isSafeAnchor) {
         const candidatePath = [...this.activePath, { col: this.col, row: this.row, isTurn: false }];
-        const evaluation = this.validateAndEvaluateBoundary(grid, candidatePath, "anchored");
+        const evaluation = this.validateAndEvaluateBoundary(
+          grid,
+          candidatePath,
+          "anchored",
+          remainingAreaSqM
+        );
         this.activePath.length = 0;
-
-        if (!evaluation.valid) {
-          this.effects.push({
-            type: "blocked",
-            col: this.col,
-            row: this.row,
-            age: 0,
-            maxAge: 0.8,
-            label: evaluation.reasonCode,
-          });
-          this.audio.playPing(220);
-          return;
-        }
-
-        const gainedArea = this.commitCapturedCells(grid, evaluation);
-        this.effects.push({
-          type: "boundary",
-          col: this.col,
-          row: this.row,
-          age: 0,
-          maxAge: 0.95,
-          label: `+${gainedArea.toFixed(1)} m²`,
-        });
-        this.audio.playPing(740);
-        if (onTerritoryCaptured) onTerritoryCaptured(gainedArea, evaluation);
+        this._finalizeTraceEvaluation(grid, evaluation, onTraceAttempt);
         return;
       }
 
@@ -2111,33 +2113,14 @@
       if (loopIdx !== -1) {
         const closedCycle = this.activePath.slice(loopIdx);
         closedCycle.push({ col: this.col, row: this.row, isTurn: false });
-        const evaluation = this.validateAndEvaluateBoundary(grid, closedCycle, "self-loop");
+        const evaluation = this.validateAndEvaluateBoundary(
+          grid,
+          closedCycle,
+          "self-loop",
+          remainingAreaSqM
+        );
         this.activePath.length = 0;
-
-        if (!evaluation.valid) {
-          this.effects.push({
-            type: "blocked",
-            col: this.col,
-            row: this.row,
-            age: 0,
-            maxAge: 0.8,
-            label: evaluation.reasonCode,
-          });
-          this.audio.playPing(220);
-          return;
-        }
-
-        const gainedArea = this.commitCapturedCells(grid, evaluation);
-        this.effects.push({
-          type: "boundary",
-          col: this.col,
-          row: this.row,
-          age: 0,
-          maxAge: 0.95,
-          label: `+${gainedArea.toFixed(1)} m²`,
-        });
-        this.audio.playPing(740);
-        if (onTerritoryCaptured) onTerritoryCaptured(gainedArea, evaluation);
+        this._finalizeTraceEvaluation(grid, evaluation, onTraceAttempt);
         return;
       }
 
@@ -2145,15 +2128,58 @@
       this.activePath.push({ col: this.col, row: this.row, isTurn: false });
     }
 
+    _finalizeTraceEvaluation(grid, evaluation, onTraceAttempt) {
+      if (!evaluation.valid) {
+        this.effects.push({
+          type: "blocked",
+          col: this.col,
+          row: this.row,
+          age: 0,
+          maxAge: 0.95,
+          label: evaluation.reasonCode,
+        });
+        this.audio.playPing(220);
+        if (onTraceAttempt) {
+          onTraceAttempt({
+            valid: false,
+            reasonCode: evaluation.reasonCode,
+            reason: evaluation.reason,
+            gainedArea: 0,
+            capturedCount: 0,
+            overshootSqMeters: evaluation.overshootSqMeters || 0,
+          });
+        }
+        return;
+      }
+
+      const gainedArea = this.commitCapturedCells(grid, evaluation);
+      this.effects.push({
+        type: "boundary",
+        col: this.col,
+        row: this.row,
+        age: 0,
+        maxAge: 0.95,
+        label: `+${gainedArea.toFixed(1)} m²`,
+      });
+      this.audio.playPing(740);
+      if (onTraceAttempt) {
+        onTraceAttempt({
+          valid: true,
+          reasonCode: "VALID",
+          reason: "",
+          gainedArea,
+          capturedCount: evaluation.capturedCells.length,
+          overshootSqMeters: 0,
+        });
+      }
+    }
+
     /**
      * Validates a closed boundary trace and calculates the exact enclosed
      * grid cells and area in m² before any territory is modified.
-     *
-     * @param {TerritoryGrid} grid
-     * @param {Array<{col:number, row:number}>} pathCells
-     * @param {"anchored"|"self-loop"} mode
+     * Rejects traces that overshoot the exact remaining target area.
      */
-    validateAndEvaluateBoundary(grid, pathCells, mode = "anchored") {
+    validateAndEvaluateBoundary(grid, pathCells, mode = "anchored", remainingAreaSqMeters = Infinity) {
       if (!pathCells || pathCells.length < 3) {
         return {
           valid: false,
@@ -2307,6 +2333,22 @@
       }
 
       const enclosedAreaSqMeters = capturedCells.length * grid.cellAreaSqMeters;
+
+      // Exact target enforcement: disallow traces that exceed remaining target area
+      if (enclosedAreaSqMeters > remainingAreaSqMeters + 1e-4) {
+        const overshootSqMeters = enclosedAreaSqMeters - remainingAreaSqMeters;
+        const overshootCells = Math.round(overshootSqMeters / grid.cellAreaSqMeters);
+        return {
+          valid: false,
+          reasonCode: `OVER +${overshootSqMeters.toFixed(1)} m²`,
+          reason: `Incorrect area: enclosed ${enclosedAreaSqMeters.toFixed(1)} m² (${capturedCells.length} cells), exceeding remaining ${remainingAreaSqMeters.toFixed(1)} m² by ${overshootSqMeters.toFixed(1)} m² (${overshootCells} cells). Trace a smaller boundary and try again!`,
+          capturedCells: [],
+          interiorCellCount,
+          enclosedAreaSqMeters,
+          overshootSqMeters,
+        };
+      }
+
       return {
         valid: true,
         reasonCode: "VALID",
@@ -2314,6 +2356,7 @@
         capturedCells,
         interiorCellCount,
         enclosedAreaSqMeters,
+        overshootSqMeters: 0,
       };
     }
 
@@ -3247,7 +3290,10 @@
         hudCapturedPct: document.getElementById("hudCapturedPct"),
         hudCapturedArea: document.getElementById("hudCapturedArea"),
         hudTargetArea: document.getElementById("hudTargetArea"),
+        hudRemainingArea: document.getElementById("hudRemainingArea"),
+        hudCaptureAccuracy: document.getElementById("hudCaptureAccuracy"),
         territoryBar: document.getElementById("territoryBar"),
+        traceFeedbackBanner: document.getElementById("traceFeedbackBanner"),
         hudBatteryAVal: document.getElementById("hudBatteryAVal"),
         batteryABar: document.getElementById("batteryABar"),
         hudBatteryBVal: document.getElementById("hudBatteryBVal"),
@@ -3307,9 +3353,9 @@
         completeLevelTitle: document.getElementById("completeLevelTitle"),
         completeSummaryText: document.getElementById("completeSummaryText"),
         completeCapturedStat: document.getElementById("completeCapturedStat"),
+        completeAccuracyStat: document.getElementById("completeAccuracyStat"),
         completeTimeStat: document.getElementById("completeTimeStat"),
         completeBatteryStat: document.getElementById("completeBatteryStat"),
-        completePressureStat: document.getElementById("completePressureStat"),
         completeNextBtn: document.getElementById("completeNextBtn"),
         completeReplayBtn: document.getElementById("completeReplayBtn"),
         completeLevelsBtn: document.getElementById("completeLevelsBtn"),
@@ -3496,10 +3542,10 @@
         this.el.completeLevelTitle.textContent = `${bp.name} Complete`;
         this.el.completeSummaryText.textContent =
           gp.outcomeReason || `Sector ${bp.code} surveyed successfully.`;
-        this.el.completeCapturedStat.textContent = `${gp.capturedArea.toFixed(1)} / ${gp.targetArea.toFixed(1)} m²`;
+      this.el.completeCapturedStat.textContent = `${gp.capturedArea.toFixed(1)} / ${gp.targetArea.toFixed(1)} m²`;
+        this.el.completeAccuracyStat.textContent = `${Math.round(gp.captureAccuracy)}%`;
         this.el.completeTimeStat.textContent = formatTime(gp.elapsedSeconds);
         this.el.completeBatteryStat.textContent = `${Math.round(gp.batteryA)}% / ${Math.round(gp.batteryB)}%`;
-        this.el.completePressureStat.textContent = `${Math.round(gp.peakPressureObserved)} kPa`;
         this.el.completeNextBtn.disabled = index >= total - 1;
         this.el.completeNextBtn.textContent = index >= total - 1 ? "All 10 Complete" : "Next Level";
         this.el.panelLevelComplete.classList.remove("hidden");
@@ -3540,10 +3586,13 @@
     updateLiveGameplayHUD(levelState) {
       if (!levelState) return;
       const gp = levelState.gameplay;
+      gp.remainingArea = Math.max(0, gp.targetArea - gp.capturedArea);
       const pct = Math.min(100, Math.round((gp.capturedArea / Math.max(1, gp.targetArea)) * 100));
 
       this.el.hudCapturedArea.textContent = `${gp.capturedArea.toFixed(1)} m²`;
       this.el.hudTargetArea.textContent = `${gp.targetArea.toFixed(1)} m²`;
+      this.el.hudRemainingArea.textContent = `${gp.remainingArea.toFixed(1)} m²`;
+      this.el.hudCaptureAccuracy.textContent = `${Math.round(gp.captureAccuracy)}%`;
       this.el.hudCapturedPct.textContent = `${pct}%`;
       this.el.territoryBar.style.width = `${pct}%`;
 
@@ -3574,6 +3623,23 @@
       this.el.hoverTileText.textContent = `${tile.x},${tile.y}`;
       this.el.hoverTerrainText.textContent = spec ? spec.label : tile.type;
       this.el.hoverCellStateText.textContent = tile.state;
+    }
+
+    showTraceFeedback(message, type = "success") {
+      if (!this.el.traceFeedbackBanner) return;
+      this.el.traceFeedbackBanner.textContent = message;
+      this.el.traceFeedbackBanner.className = `trace-feedback ${type}`;
+      clearTimeout(this._feedbackHideTimer);
+      this._feedbackHideTimer = setTimeout(() => {
+        this.clearTraceFeedback();
+      }, 4200);
+    }
+
+    clearTraceFeedback() {
+      if (!this.el.traceFeedbackBanner) return;
+      clearTimeout(this._feedbackHideTimer);
+      this.el.traceFeedbackBanner.className = "trace-feedback hidden";
+      this.el.traceFeedbackBanner.textContent = "";
     }
   }
 
@@ -3665,6 +3731,7 @@
       this.resetCamera();
       this.hud.updateLevelMetadata(clamped, this.levels.getCount(), this.levelState);
       this.hud.updateHover(null);
+      this.hud.clearTraceFeedback();
     }
 
     moveRigDirection(dirObj) {
@@ -3730,10 +3797,23 @@
     completeLevel(reason = "") {
       if (!this.stateManager.is(GAME_STATES.PLAYING)) return false;
       if (this.levelState) {
-        this.levelState.gameplay.outcomeReason =
-          reason || `Target survey protocol completed for ${this.levelState.blueprint.name}.`;
+        const gp = this.levelState.gameplay;
+        const exactMet = Math.abs(gp.capturedArea - gp.targetArea) < 1e-4;
+        if (!exactMet) {
+          const remaining = Math.max(0, gp.targetArea - gp.capturedArea);
+          this.hud.showTraceFeedback(
+            `Exact target area (${gp.targetArea.toFixed(1)} m²) required — ${remaining.toFixed(1)} m² remaining.`,
+            "error"
+          );
+          this.audio.playPing(240);
+          return false;
+        }
+        gp.outcomeReason =
+          reason ||
+          `Exact target ${gp.targetArea.toFixed(1)} m² captured with ${Math.round(gp.captureAccuracy)}% accuracy.`;
         this.hud.updateLiveGameplayHUD(this.levelState);
       }
+      this.hud.clearTraceFeedback();
       this.audio.playPing(780);
       return this.stateManager.setState(GAME_STATES.LEVEL_COMPLETE);
     }
@@ -3946,6 +4026,54 @@
       );
     }
 
+    _handleTraceAttempt(result) {
+      if (!this.levelState || !result) return;
+      const gp = this.levelState.gameplay;
+      const grid = this.levelState.grid;
+
+      gp.capturedArea = grid.calculateTerritoryAreaSqMeters();
+      gp.remainingArea = Math.max(0, gp.targetArea - gp.capturedArea);
+      gp.captureAttempts++;
+
+      let attemptScore = 0;
+      if (result.valid) {
+        gp.validCaptures++;
+        attemptScore = 100;
+      } else if (result.reasonCode && result.reasonCode.startsWith("OVER")) {
+        attemptScore = Math.max(
+          0,
+          (1 - result.overshootSqMeters / Math.max(grid.cellAreaSqMeters, gp.remainingArea)) * 60
+        );
+      }
+
+      gp.accuracyScoreSum += attemptScore;
+      gp.captureAccuracy = gp.accuracyScoreSum / gp.captureAttempts;
+
+      if (result.valid) {
+        if (Math.abs(gp.capturedArea - gp.targetArea) < 1e-4) {
+          this.hud.showTraceFeedback(
+            `Exact target achieved! ${gp.capturedArea.toFixed(1)} m² captured (${Math.round(gp.captureAccuracy)}% accuracy).`,
+            "success"
+          );
+          if (this._pendingCompleteTimer === null) {
+            this._pendingCompleteTimer = 0.55;
+          }
+        } else {
+          this.hud.showTraceFeedback(
+            `Captured +${result.gainedArea.toFixed(1)} m² (${result.capturedCount} cells) • ${gp.remainingArea.toFixed(1)} m² remaining.`,
+            "success"
+          );
+        }
+      } else {
+        this.hud.showTraceFeedback(
+          result.reason || "Invalid boundary trace. Try again!",
+          "error"
+        );
+      }
+
+      this.hud.updateLiveGameplayHUD(this.levelState);
+    }
+
     _updatePlayingSimulation(dt) {
       if (!this.levelState) return;
       const bp = this.levelState.blueprint;
@@ -4010,27 +4138,21 @@
         }
       }
 
-      // Update controllable vent-steam planimeter rig & territory capture
-      this.playerRig.update(dt, this.levelState, () => {
-        gp.capturedArea = grid.calculateTerritoryAreaSqMeters();
-        this.hud.updateLiveGameplayHUD(this.levelState);
-        if (
-          this._pendingCompleteTimer === null &&
-          gp.capturedArea >= gp.targetArea
-        ) {
-          this._pendingCompleteTimer = 0.5;
-        }
+      // Update controllable vent-steam planimeter rig & exact territory-area objective
+      this.playerRig.update(dt, this.levelState, (result) => {
+        this._handleTraceAttempt(result);
       });
 
-      // Sync captured territory directly from grid cells
+      // Sync captured territory & remaining area directly from grid cells
       gp.capturedArea = grid.calculateTerritoryAreaSqMeters();
+      gp.remainingArea = Math.max(0, gp.targetArea - gp.capturedArea);
 
       if (this._pendingCompleteTimer !== null) {
         this._pendingCompleteTimer -= dt;
         if (this._pendingCompleteTimer <= 0) {
           this._pendingCompleteTimer = null;
           this.completeLevel(
-            `Captured ${gp.capturedArea.toFixed(1)} m² (Target: ${gp.targetArea.toFixed(1)} m²).`
+            `Exact target ${gp.targetArea.toFixed(1)} m² captured with ${Math.round(gp.captureAccuracy)}% accuracy.`
           );
           return;
         }
