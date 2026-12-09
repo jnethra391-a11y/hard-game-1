@@ -458,7 +458,12 @@
     setTemporarySteamBlock(col, row, durationSeconds = 3.0) {
       const tile = this.getTile(col, row);
       if (!tile) return false;
-      if (tile.state === CELL_STATES.GEYSER_ZONE) return false;
+      if (
+        tile.state === CELL_STATES.GEYSER_ZONE ||
+        tile.baseState === CELL_STATES.STEAM_BLOCKED
+      ) {
+        return false;
+      }
       if (
         tile.state !== CELL_STATES.STEAM_BLOCKED &&
         !(tile.steamHazardTimer > 0 && tile.state === CELL_STATES.HAZARD_ZONE)
@@ -561,7 +566,12 @@
         this.setCellState(g.col, g.row, CELL_STATES.GEYSER_ZONE);
       }
 
-      // 6. Seed high-intensity steam vents as initial Temporary steam-blocked zones
+      // 6. Seed persistent steam obstacle cells (permanent STEAM_BLOCKED terrain)
+      for (const obs of bp.steamObstacles || []) {
+        this.setCellState(obs.col, obs.row, CELL_STATES.STEAM_BLOCKED, true, 0);
+      }
+
+      // 7. Seed high-intensity steam vents as initial Temporary steam-blocked zones
       for (const v of bp.vents || []) {
         if (v.intensity >= 0.88) {
           this.setTemporarySteamBlock(v.col, v.row, 4.5);
@@ -1003,80 +1013,108 @@
     {
       id: 3,
       code: "SEC-03",
-      name: "Sulfur Fumarole Field",
+      name: "Steam Crossing",
       description:
-        "Dense sulfur crusts release thick steam clouds across the northern shelf and unstable thin crust.",
+        "Dense steam fissure obstacles divide two crossing sectors alongside periodically blocked bridge routes. Trace carefully around steam zones and time crossings to predictable pressure cycles.",
       objective: {
-        targetAreaSqMeters: 135.0,
+        targetAreaSqMeters: 115.0,
         maxEruptionsAllowed: 7,
-        summary: "Survey 135.0 m² around the sulfur fumaroles while preserving Battery B above 15%.",
+        summary:
+          "Capture exact 115.0 m² across West Crossing (55.0 m²) and East Crossing (60.0 m²) while navigating steam obstacles.",
       },
+      nodeObjectives: [
+        {
+          id: "west-crossing",
+          name: "West Crossing Target",
+          geyserCol: 5,
+          geyserRow: 8,
+          zoneBounds: { colMin: 0, colMax: 7, rowMin: 0, rowMax: 11 },
+          targetAreaSqMeters: 55.0,
+          color: "#38bdf8",
+        },
+        {
+          id: "east-crossing",
+          name: "East Crossing Target",
+          geyserCol: 11,
+          geyserRow: 3,
+          zoneBounds: { colMin: 8, colMax: 15, rowMin: 0, rowMax: 11 },
+          targetAreaSqMeters: 60.0,
+          color: "#f59e0b",
+        },
+      ],
       gridConfig: {
         cols: 16,
         rows: 12,
         seed: 3117,
         patches: [
-          { shape: "ellipse", type: "sulfur", cx: 8, cy: 5, rx: 5.5, ry: 3.2 },
-          { shape: "ellipse", type: "thin", cx: 5, cy: 8, rx: 2.2, ry: 1.6 },
+          { shape: "ellipse", type: "sulfur", cx: 8, cy: 5, rx: 4.5, ry: 3.0 },
+          { shape: "ellipse", type: "thin", cx: 5, cy: 8, rx: 2.0, ry: 1.5 },
         ],
       },
-      batteryConfig: { initialA: 120, maxA: 120, normalStepCostA: 0.2, dashCostA: 3, regenRateA: 1.2, initialB: 85, maxB: 90, normalStepCostB: 0, dashCostB: 10, regenRateB: 3.0, lowThresholdPct: 25 },
-      dashConfig: { stepDuration: 0.052, batteryCost: 10, cooldownSeconds: 0.6, burstSteps: 3, defaultBattery: "B" },
+      batteryConfig: { initialA: 110, maxA: 120, normalStepCostA: 0.4, dashCostA: 3, regenRateA: 2.0, initialB: 90, maxB: 100, normalStepCostB: 0, dashCostB: 9, regenRateB: 3.2, lowThresholdPct: 25 },
+      dashConfig: { stepDuration: 0.052, batteryCost: 9, cooldownSeconds: 0.55, burstSteps: 3, defaultBattery: "B" },
       geyserLocations: [
-        { col: 5, row: 4, name: "Brimstone Jet", pressure: 1.2, phase: 1.0 },
-        { col: 11, row: 7, name: "Ochre Surge", pressure: 0.95, phase: 2.4 },
-        { col: 8, row: 9, name: "South Venturi", pressure: 1.05, phase: 4.2 },
+        { col: 5, row: 8, name: "West Crossing Vent", pressure: 1.05, phase: 0.6 },
+        { col: 11, row: 3, name: "East Crossing Vent", pressure: 1.1, phase: 2.9 },
+      ],
+      steamObstacles: [
+        { col: 4, row: 4 },
+        { col: 4, row: 5 },
+        { col: 5, row: 5 },
+        { col: 8, row: 2 },
+        { col: 8, row: 3 },
+        { col: 11, row: 5 },
+        { col: 11, row: 6 },
+        { col: 12, row: 6 },
       ],
       eruptionConfig: {
-        calmSeconds: 6.5,
-        buildingSeconds: 3.8,
-        warningSeconds: 3.2,
-        eruptionSeconds: 3.0,
-        recoverySeconds: 2.5,
-        cycleSeconds: 19.0,
-        basePressureKpa: 136,
-        peakPressureKpa: 235,
+        calmSeconds: 8.0,
+        buildingSeconds: 4.0,
+        warningSeconds: 3.5,
+        eruptionSeconds: 2.5,
+        recoverySeconds: 2.0,
+        cycleSeconds: 20.0,
+        basePressureKpa: 120,
+        peakPressureKpa: 220,
         criticalThresholdKpa: 290,
         blockedRoutes: [
-          { col: 6, row: 4 },
-          { col: 7, row: 4 },
-          { col: 10, row: 7 },
-          { col: 11, row: 8 },
+          { col: 7, row: 5 },
+          { col: 8, row: 5 },
+          { col: 7, row: 8 },
+          { col: 8, row: 8 },
         ],
       },
-      hotSprings: [{ col: 11.8, row: 3.2, rx: 1.6, ry: 1.2, label: "Sulfur Pool" }],
+      hotSprings: [{ col: 12.2, row: 2.6, rx: 1.5, ry: 1.1, label: "Sulfur Pool" }],
       rocks: [
-        { col: 1.8, row: 2.1, scale: 1.0, rot: 0.5 },
-        { col: 14.2, row: 2.0, scale: 1.15, rot: 1.9 },
-        { col: 3.1, row: 10.2, scale: 0.9, rot: -0.4 },
-        { col: 10.2, row: 10.4, scale: 1.05, rot: 2.7 },
+        { col: 1.8, row: 1.6, scale: 1.0, rot: 0.5 },
+        { col: 14.2, row: 2.0, scale: 1.1, rot: 1.9 },
+        { col: 2.4, row: 10.2, scale: 0.9, rot: -0.4 },
+        { col: 10.2, row: 10.4, scale: 1.0, rot: 2.7 },
       ],
       vents: [
-        { col: 3, row: 3, intensity: 0.95 },
-        { col: 6, row: 5, intensity: 1.0 },
-        { col: 9, row: 4, intensity: 0.9 },
-        { col: 12, row: 5, intensity: 0.85 },
-        { col: 4, row: 9, intensity: 0.75 },
+        { col: 3, row: 3, intensity: 0.72 },
+        { col: 6, row: 6, intensity: 0.78 },
+        { col: 10, row: 4, intensity: 0.75 },
+        { col: 13, row: 7, intensity: 0.7 },
       ],
       rigs: [
-        { col: 2, row: 6, label: "RIG-A1", angle: 0.1, battery: "A" },
-        { col: 9, row: 6, label: "RIG-B1", angle: -0.5, battery: "B" },
+        { col: 1, row: 4, label: "RIG-A1", angle: 0.1, battery: "A" },
+        { col: 9, row: 5, label: "RELAY-E", angle: -0.5, battery: "B" },
         { col: 13, row: 9, label: "RIG-C2", angle: 1.4, battery: "B" },
       ],
       warnings: [
-        { col: 5, row: 8, severity: "red", label: "THIN CRUST" },
-        { col: 6, row: 4, severity: "amber", label: "FUMAROLE" },
-        { col: 11, row: 6, severity: "amber", label: "SURGE" },
+        { col: 7, row: 5, severity: "amber", label: "BRIDGE N" },
+        { col: 8, row: 8, severity: "red", label: "BRIDGE S" },
       ],
       boundaries: [
         {
-          label: "Fumarole Loop",
-          color: "#f59e0b",
+          label: "Crossing Start",
+          color: "#38bdf8",
           points: [
-            { col: 3, row: 2.5 },
-            { col: 12.5, row: 2.5 },
-            { col: 10.5, row: 7.5 },
-            { col: 3.5, row: 6.5 },
+            { col: 1, row: 2 },
+            { col: 3, row: 2 },
+            { col: 3, row: 4 },
+            { col: 1, row: 4 },
           ],
         },
       ],
@@ -1084,94 +1122,130 @@
     {
       id: 4,
       code: "SEC-04",
-      name: "Obsidian Divide",
+      name: "Battery Pressure",
       description:
-        "A jagged basalt fault bisects the basin, requiring dual-battery triangulation across thin thermal bridges.",
+        "Tight dual-battery reserves across an obsidian divide with L-shaped and stepped territory geometry. Plan routes carefully and deploy strategic high-speed dashes between recharge relays before gate eruptions seal the divide.",
       objective: {
-        targetAreaSqMeters: 165.0,
+        targetAreaSqMeters: 140.0,
         maxEruptionsAllowed: 7,
-        summary: "Maintain dual claims totaling 165.0 m² across the central obsidian fault.",
+        summary:
+          "Capture exact 140.0 m² across North Wing (70.0 m²) and South Wing (70.0 m²) using strategic dashes and dual-battery planning.",
       },
+      nodeObjectives: [
+        {
+          id: "north-wing",
+          name: "North Ridge Wing",
+          geyserCol: 14,
+          geyserRow: 2,
+          zoneBounds: { colMin: 0, colMax: 17, rowMin: 0, rowMax: 5 },
+          targetAreaSqMeters: 70.0,
+          color: "#38bdf8",
+        },
+        {
+          id: "south-wing",
+          name: "South Basin Wing",
+          geyserCol: 3,
+          geyserRow: 9,
+          zoneBounds: { colMin: 0, colMax: 17, rowMin: 6, rowMax: 11 },
+          targetAreaSqMeters: 70.0,
+          color: "#34d399",
+        },
+      ],
       gridConfig: {
         cols: 18,
         rows: 12,
         seed: 4219,
         patches: [
           { shape: "rect", type: "basalt", x1: 0, y1: 5, x2: 17, y2: 6 },
-          { shape: "rect", type: "thin", x1: 7, y1: 4, x2: 10, y2: 7 },
-          { shape: "ellipse", type: "pool", cx: 13, cy: 3, rx: 2.0, ry: 1.4 },
+          { shape: "rect", type: "thin", x1: 8, y1: 4, x2: 10, y2: 7 },
+          { shape: "ellipse", type: "pool", cx: 14, cy: 2, rx: 1.9, ry: 1.3 },
         ],
       },
-      batteryConfig: { initialA: 110, maxA: 130, normalStepCostA: 0.25, dashCostA: 3, regenRateA: 1.2, initialB: 110, maxB: 110, normalStepCostB: 0, dashCostB: 10, regenRateB: 2.8, lowThresholdPct: 25 },
-      dashConfig: { stepDuration: 0.052, batteryCost: 10, cooldownSeconds: 0.6, burstSteps: 3, defaultBattery: "B" },
+      batteryConfig: { initialA: 65, maxA: 90, normalStepCostA: 0.9, dashCostA: 5, regenRateA: 1.6, initialB: 60, maxB: 80, normalStepCostB: 0, dashCostB: 12, regenRateB: 2.2, lowThresholdPct: 30 },
+      dashConfig: { stepDuration: 0.044, batteryCost: 12, cooldownSeconds: 0.55, burstSteps: 4, defaultBattery: "B" },
       geyserLocations: [
-        { col: 4, row: 2, name: "North Spire", pressure: 1.1, phase: 0.4 },
-        { col: 13, row: 3, name: "Pool Crown", pressure: 1.25, phase: 1.9 },
-        { col: 9, row: 9, name: "Deep Throat", pressure: 1.15, phase: 3.6 },
+        { col: 14, row: 2, name: "North Spire", pressure: 1.15, phase: 0.4 },
+        { col: 3, row: 9, name: "South Throat", pressure: 1.2, phase: 2.5 },
+        { col: 9, row: 10, name: "Deep Vault", pressure: 1.1, phase: 4.1 },
+      ],
+      steamObstacles: [
+        { col: 8, row: 2 },
+        { col: 9, row: 2 },
+        { col: 12, row: 3 },
+        { col: 12, row: 4 },
+        { col: 7, row: 5 },
+        { col: 11, row: 6 },
+        { col: 5, row: 8 },
+        { col: 6, row: 8 },
+        { col: 6, row: 9 },
+        { col: 10, row: 9 },
       ],
       eruptionConfig: {
         calmSeconds: 5.5,
         buildingSeconds: 3.5,
         warningSeconds: 3.0,
-        eruptionSeconds: 3.2,
-        recoverySeconds: 2.3,
+        eruptionSeconds: 3.0,
+        recoverySeconds: 2.5,
         cycleSeconds: 17.5,
-        basePressureKpa: 148,
-        peakPressureKpa: 248,
+        basePressureKpa: 140,
+        peakPressureKpa: 245,
         criticalThresholdKpa: 295,
         blockedRoutes: [
-          { col: 7, row: 4 },
-          { col: 8, row: 4 },
-          { col: 9, row: 7 },
-          { col: 10, row: 7 },
+          { col: 3, row: 5 },
+          { col: 3, row: 6 },
+          { col: 14, row: 5 },
+          { col: 14, row: 6 },
         ],
       },
       hotSprings: [
-        { col: 13.3, row: 3.1, rx: 1.9, ry: 1.35, label: "Basalt Spring" },
-        { col: 3.6, row: 9.2, rx: 1.6, ry: 1.2, label: "Lower Pool" },
+        { col: 14.2, row: 2.1, rx: 1.8, ry: 1.25, label: "Basalt Spring" },
+        { col: 3.4, row: 9.2, rx: 1.5, ry: 1.15, label: "Lower Pool" },
       ],
       rocks: [
-        { col: 2.1, row: 5.5, scale: 1.2, rot: 0.8 },
+        { col: 1.6, row: 5.5, scale: 1.1, rot: 0.8 },
         { col: 5.4, row: 5.6, scale: 1.0, rot: 2.1 },
-        { col: 13.5, row: 5.4, scale: 1.15, rot: -1.1 },
-        { col: 16.0, row: 5.6, scale: 0.95, rot: 0.4 },
+        { col: 12.6, row: 5.5, scale: 1.1, rot: -1.1 },
+        { col: 16.2, row: 5.6, scale: 0.95, rot: 0.4 },
       ],
       vents: [
-        { col: 3, row: 8, intensity: 0.8 },
-        { col: 7, row: 5, intensity: 0.9 },
-        { col: 10, row: 6, intensity: 0.9 },
-        { col: 14, row: 9, intensity: 0.7 },
+        { col: 2, row: 8, intensity: 0.72 },
+        { col: 8, row: 5, intensity: 0.78 },
+        { col: 10, row: 6, intensity: 0.76 },
+        { col: 16, row: 8, intensity: 0.68 },
       ],
       rigs: [
-        { col: 2, row: 3, label: "RIG-N1", angle: 0.4, battery: "A" },
-        { col: 8, row: 2, label: "RIG-N2", angle: 1.1, battery: "A" },
-        { col: 5, row: 9, label: "RIG-S1", angle: -0.6, battery: "B" },
-        { col: 12, row: 9, label: "RIG-S2", angle: -1.2, battery: "B" },
+        { col: 1, row: 3, label: "RIG-N1", angle: 0.4, battery: "A" },
+        { col: 9, row: 4, label: "RELAY-N", angle: 1.1, battery: "A" },
+        { col: 9, row: 7, label: "RELAY-S", angle: -0.6, battery: "B" },
+        { col: 15, row: 9, label: "RIG-S2", angle: -1.2, battery: "B" },
       ],
       warnings: [
-        { col: 8, row: 5, severity: "red", label: "FAULT LINE" },
-        { col: 10, row: 5, severity: "red", label: "UNSTABLE" },
-        { col: 9, row: 8, severity: "amber", label: "VENT" },
+        { col: 3, row: 5, severity: "amber", label: "GATE W" },
+        { col: 14, row: 6, severity: "red", label: "GATE E" },
       ],
       boundaries: [
         {
-          label: "North Bridge",
+          label: "North L-Wing",
           color: "#38bdf8",
           points: [
-            { col: 2, row: 1.5 },
-            { col: 7.5, row: 1.5 },
-            { col: 7.5, row: 4.5 },
-            { col: 2, row: 4.5 },
+            { col: 2, row: 1 },
+            { col: 6, row: 1 },
+            { col: 6, row: 3 },
+            { col: 4, row: 3 },
+            { col: 4, row: 4 },
+            { col: 2, row: 4 },
           ],
         },
         {
-          label: "South Claim",
+          label: "South Step",
           color: "#34d399",
           points: [
-            { col: 4.5, row: 7.5 },
-            { col: 9.5, row: 7.5 },
-            { col: 9.5, row: 10.5 },
-            { col: 4.5, row: 10.5 },
+            { col: 11, row: 8 },
+            { col: 15, row: 8 },
+            { col: 15, row: 10 },
+            { col: 13, row: 10 },
+            { col: 13, row: 9 },
+            { col: 11, row: 9 },
           ],
         },
       ],
@@ -3365,11 +3439,14 @@
             ctx.strokeRect(x + 2, y + 2, ts - 4, ts - 4);
             ctx.setLineDash([]);
           } else if (tile.state === CELL_STATES.STEAM_BLOCKED) {
-            const mist = 0.28 + 0.1 * Math.sin(elapsed * 3.8 + col * 0.7 + row);
-            ctx.fillStyle = `rgba(226, 232, 240, ${mist.toFixed(3)})`;
+            const isPermanent = tile.baseState === CELL_STATES.STEAM_BLOCKED && tile.steamBlockTimer === 0;
+            const mist = (isPermanent ? 0.34 : 0.28) + 0.1 * Math.sin(elapsed * 3.8 + col * 0.7 + row);
+            ctx.fillStyle = isPermanent
+              ? `rgba(203, 213, 225, ${mist.toFixed(3)})`
+              : `rgba(226, 232, 240, ${mist.toFixed(3)})`;
             ctx.fillRect(x + 1, y + 1, ts - 2, ts - 2);
             // Red-amber steam blockade diagonal hatch + crisp barrier border
-            ctx.strokeStyle = "rgba(248, 113, 113, 0.68)";
+            ctx.strokeStyle = isPermanent ? "rgba(251, 146, 60, 0.78)" : "rgba(248, 113, 113, 0.68)";
             ctx.lineWidth = 1.6;
             ctx.beginPath();
             ctx.moveTo(x + 5, y + ts - 5);
@@ -3377,15 +3454,15 @@
             ctx.moveTo(x + 5, y + 5);
             ctx.lineTo(x + ts - 5, y + ts - 5);
             ctx.stroke();
-            ctx.strokeStyle = "rgba(248, 250, 252, 0.78)";
+            ctx.strokeStyle = isPermanent ? "rgba(253, 186, 116, 0.85)" : "rgba(248, 250, 252, 0.78)";
             ctx.lineWidth = 1.5;
-            ctx.setLineDash([4, 3]);
+            if (!isPermanent) ctx.setLineDash([4, 3]);
             ctx.strokeRect(x + 2, y + 2, ts - 4, ts - 4);
             ctx.setLineDash([]);
             ctx.font = "700 8px 'Cascadia Code', monospace";
             ctx.textAlign = "center";
-            ctx.fillStyle = "rgba(254, 226, 226, 0.9)";
-            ctx.fillText("STEAM", x + ts / 2, y + ts - 5);
+            ctx.fillStyle = isPermanent ? "rgba(255, 237, 213, 0.95)" : "rgba(254, 226, 226, 0.9)";
+            ctx.fillText(isPermanent ? "OBS" : "STEAM", x + ts / 2, y + ts - 5);
           }
           ctx.restore();
         }
