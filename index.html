@@ -66,20 +66,28 @@
         </div>
       </div>
 
-      <div class="hud-widget hud-battery">
+      <div class="hud-widget hud-battery" id="batteryAWidget">
         <div class="hud-label-row">
-          <span class="hud-label">Battery A</span>
-          <span class="hud-value-sm" id="hudBatteryAVal">100%</span>
+          <span class="hud-label">Battery A <small class="hud-role">(Drive)</small></span>
+          <span class="battery-badge hidden" id="hudBatteryAAlert">LOW</span>
+        </div>
+        <div class="hud-value-pair">
+          <span class="hud-value-sm" id="hudBatteryAVal">100 / 100</span>
+          <span class="hud-subvalue" id="hudBatteryAPct">100%</span>
         </div>
         <div class="meter-track">
           <div class="meter-fill battery-a-fill" id="batteryABar" style="width: 100%;"></div>
         </div>
       </div>
 
-      <div class="hud-widget hud-battery">
+      <div class="hud-widget hud-battery" id="batteryBWidget">
         <div class="hud-label-row">
-          <span class="hud-label">Battery B</span>
-          <span class="hud-value-sm" id="hudBatteryBVal">100%</span>
+          <span class="hud-label">Battery B <small class="hud-role">(Dash)</small></span>
+          <span class="battery-badge hidden" id="hudBatteryBAlert">LOW</span>
+        </div>
+        <div class="hud-value-pair">
+          <span class="hud-value-sm" id="hudBatteryBVal">100 / 100</span>
+          <span class="hud-subvalue" id="hudBatteryBPct">100%</span>
         </div>
         <div class="meter-track">
           <div class="meter-fill battery-b-fill" id="batteryBBar" style="width: 100%;"></div>
@@ -127,20 +135,23 @@
         </div>
 
         <div class="viewport-badge bottom-right">
-          <span>WASD / Arrows / Click: Move Rig</span>
+          <span>WASD/Arrows: Move</span>
+          <span class="divider">|</span>
+          <span>Shift/Space: Dash</span>
           <span class="divider">|</span>
           <span>Drag: Pan</span>
-          <span class="divider">|</span>
-          <span>Scroll: Zoom</span>
         </div>
 
-        <!-- Mouse 4-Direction Control Pad for Planimeter Rig -->
-        <div class="rig-dpad hidden" id="rigDpad" aria-label="Planimeter Rig Directional Controls">
-          <button id="dpadUpBtn" class="dpad-btn dpad-up" type="button" title="Move North (W / Up)" aria-label="Move North">&#9650;</button>
-          <button id="dpadLeftBtn" class="dpad-btn dpad-left" type="button" title="Move West (A / Left)" aria-label="Move West">&#9664;</button>
-          <div class="dpad-center" id="dpadStatusDot" title="Boundary Wheel Active"></div>
-          <button id="dpadRightBtn" class="dpad-btn dpad-right" type="button" title="Move East (D / Right)" aria-label="Move East">&#9654;</button>
-          <button id="dpadDownBtn" class="dpad-btn dpad-down" type="button" title="Move South (S / Down)" aria-label="Move South">&#9660;</button>
+        <!-- Mouse 4-Direction Control Pad + Dash Toggle for Planimeter Rig -->
+        <div class="rig-controls-dock hidden" id="rigDpad" aria-label="Planimeter Rig Directional Controls">
+          <button id="dashModeBtn" class="btn-dash-mode" type="button" aria-pressed="false" title="Toggle High-Speed Dash Mode (Shift)">Mode: Normal</button>
+          <div class="rig-dpad">
+            <button id="dpadUpBtn" class="dpad-btn dpad-up" type="button" title="Move North (W / Up)" aria-label="Move North">&#9650;</button>
+            <button id="dpadLeftBtn" class="dpad-btn dpad-left" type="button" title="Move West (A / Left)" aria-label="Move West">&#9664;</button>
+            <button id="dpadDashBtn" class="dpad-btn dpad-dash" type="button" title="High-Speed Dash Burst (Space)" aria-label="Dash Burst">&#9889;</button>
+            <button id="dpadRightBtn" class="dpad-btn dpad-right" type="button" title="Move East (D / Right)" aria-label="Move East">&#9654;</button>
+            <button id="dpadDownBtn" class="dpad-btn dpad-down" type="button" title="Move South (S / Down)" aria-label="Move South">&#9660;</button>
+          </div>
         </div>
 
         <!-- Centralized Game State Overlays -->

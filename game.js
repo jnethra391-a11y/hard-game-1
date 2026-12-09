@@ -799,7 +799,7 @@
           { shape: "ellipse", type: "sulfur", cx: 10, cy: 3, rx: 2.1, ry: 1.5 },
         ],
       },
-      batteryConfig: { initialA: 100, maxA: 100, drainRateA: 0.18, initialB: 100, maxB: 100, drainRateB: 0.15 },
+      batteryConfig: { initialA: 100, maxA: 100, normalStepCostA: 0, dashCostA: 2, regenRateA: 1.5, initialB: 100, maxB: 100, normalStepCostB: 0, dashCostB: 8, regenRateB: 3.5, lowThresholdPct: 25 },
       geyserLocations: [
         { col: 4, row: 5, name: "Old Beacon", pressure: 1.0, phase: 0.2 },
         { col: 10, row: 6, name: "East Spout", pressure: 0.85, phase: 2.1 },
@@ -866,7 +866,7 @@
           { shape: "rect", type: "basalt", x1: 7, y1: 1, x2: 8, y2: 9 },
         ],
       },
-      batteryConfig: { initialA: 95, maxA: 100, drainRateA: 0.2, initialB: 90, maxB: 100, drainRateB: 0.18 },
+      batteryConfig: { initialA: 110, maxA: 120, normalStepCostA: 0, dashCostA: 2, regenRateA: 1.4, initialB: 90, maxB: 100, normalStepCostB: 0, dashCostB: 9, regenRateB: 3.2, lowThresholdPct: 25 },
       geyserLocations: [
         { col: 4, row: 5, name: "West Cone", pressure: 1.1, phase: 0.5 },
         { col: 11, row: 5, name: "East Cone", pressure: 1.15, phase: 3.1 },
@@ -937,7 +937,7 @@
           { shape: "ellipse", type: "thin", cx: 5, cy: 8, rx: 2.2, ry: 1.6 },
         ],
       },
-      batteryConfig: { initialA: 90, maxA: 100, drainRateA: 0.22, initialB: 85, maxB: 100, drainRateB: 0.24 },
+      batteryConfig: { initialA: 120, maxA: 120, normalStepCostA: 0.2, dashCostA: 3, regenRateA: 1.2, initialB: 85, maxB: 90, normalStepCostB: 0, dashCostB: 10, regenRateB: 3.0, lowThresholdPct: 25 },
       geyserLocations: [
         { col: 5, row: 4, name: "Brimstone Jet", pressure: 1.2, phase: 1.0 },
         { col: 11, row: 7, name: "Ochre Surge", pressure: 0.95, phase: 2.4 },
@@ -1009,7 +1009,7 @@
           { shape: "ellipse", type: "pool", cx: 13, cy: 3, rx: 2.0, ry: 1.4 },
         ],
       },
-      batteryConfig: { initialA: 88, maxA: 100, drainRateA: 0.25, initialB: 96, maxB: 100, drainRateB: 0.22 },
+      batteryConfig: { initialA: 110, maxA: 130, normalStepCostA: 0.25, dashCostA: 3, regenRateA: 1.2, initialB: 110, maxB: 110, normalStepCostB: 0, dashCostB: 10, regenRateB: 2.8, lowThresholdPct: 25 },
       geyserLocations: [
         { col: 4, row: 2, name: "North Spire", pressure: 1.1, phase: 0.4 },
         { col: 13, row: 3, name: "Pool Crown", pressure: 1.25, phase: 1.9 },
@@ -1093,7 +1093,7 @@
           { shape: "ellipse", type: "pool", cx: 9, cy: 6, rx: 4.0, ry: 2.8 },
         ],
       },
-      batteryConfig: { initialA: 92, maxA: 100, drainRateA: 0.26, initialB: 82, maxB: 100, drainRateB: 0.26 },
+      batteryConfig: { initialA: 125, maxA: 140, normalStepCostA: 0.3, dashCostA: 3.5, regenRateA: 1.1, initialB: 80, maxB: 90, normalStepCostB: 0, dashCostB: 11, regenRateB: 2.6, lowThresholdPct: 25 },
       geyserLocations: [
         { col: 9, row: 6, name: "Emerald Heart", pressure: 1.45, phase: 0.0 },
         { col: 4, row: 3, name: "Shoreline N", pressure: 0.9, phase: 2.2 },
@@ -1167,7 +1167,7 @@
           { shape: "ellipse", type: "sulfur", cx: 15, cy: 9, rx: 3.0, ry: 2.4 },
         ],
       },
-      batteryConfig: { initialA: 84, maxA: 100, drainRateA: 0.28, initialB: 88, maxB: 100, drainRateB: 0.25 },
+      batteryConfig: { initialA: 100, maxA: 120, normalStepCostA: 0.3, dashCostA: 4, regenRateA: 1.0, initialB: 95, maxB: 110, normalStepCostB: 0, dashCostB: 12, regenRateB: 2.5, lowThresholdPct: 25 },
       geyserLocations: [
         { col: 5, row: 9, name: "Fault Alpha", pressure: 1.25, phase: 0.3 },
         { col: 10, row: 6, name: "Fault Beta", pressure: 1.3, phase: 1.8 },
@@ -1245,7 +1245,7 @@
           { shape: "ellipse", type: "pool", cx: 10, cy: 7, rx: 3.0, ry: 2.0 },
         ],
       },
-      batteryConfig: { initialA: 86, maxA: 100, drainRateA: 0.3, initialB: 84, maxB: 100, drainRateB: 0.28 },
+      batteryConfig: { initialA: 130, maxA: 150, normalStepCostA: 0.35, dashCostA: 4, regenRateA: 1.0, initialB: 85, maxB: 100, normalStepCostB: 0, dashCostB: 12, regenRateB: 2.4, lowThresholdPct: 25 },
       geyserLocations: [
         { col: 7, row: 7, name: "Rim West", pressure: 1.15, phase: 0.1 },
         { col: 13, row: 7, name: "Rim East", pressure: 1.15, phase: 2.1 },
@@ -1321,7 +1321,7 @@
           { shape: "ellipse", type: "pool", cx: 6, cy: 10, rx: 2.3, ry: 1.7 },
         ],
       },
-      batteryConfig: { initialA: 80, maxA: 100, drainRateA: 0.32, initialB: 80, maxB: 100, drainRateB: 0.32 },
+      batteryConfig: { initialA: 110, maxA: 140, normalStepCostA: 0.4, dashCostA: 4.5, regenRateA: 0.9, initialB: 80, maxB: 95, normalStepCostB: 0, dashCostB: 13, regenRateB: 2.2, lowThresholdPct: 25 },
       geyserLocations: [
         { col: 5, row: 4, name: "NW Bore", pressure: 1.25, phase: 0.6 },
         { col: 16, row: 4, name: "NE Bore", pressure: 1.1, phase: 1.7 },
@@ -1412,7 +1412,7 @@
           { shape: "ellipse", type: "pool", cx: 11, cy: 11, rx: 2.2, ry: 1.5 },
         ],
       },
-      batteryConfig: { initialA: 76, maxA: 100, drainRateA: 0.34, initialB: 78, maxB: 100, drainRateB: 0.34 },
+      batteryConfig: { initialA: 105, maxA: 150, normalStepCostA: 0.45, dashCostA: 5, regenRateA: 0.85, initialB: 75, maxB: 90, normalStepCostB: 0, dashCostB: 14, regenRateB: 2.0, lowThresholdPct: 25 },
       geyserLocations: [
         { col: 6, row: 7, name: "West Abyss", pressure: 1.4, phase: 0.0 },
         { col: 11, row: 4, name: "Crown Jet", pressure: 1.2, phase: 1.3 },
@@ -1501,7 +1501,7 @@
           { shape: "rect", type: "basalt", x1: 11, y1: 11, x2: 12, y2: 14 },
         ],
       },
-      batteryConfig: { initialA: 72, maxA: 100, drainRateA: 0.36, initialB: 72, maxB: 100, drainRateB: 0.36 },
+      batteryConfig: { initialA: 120, maxA: 160, normalStepCostA: 0.5, dashCostA: 5, regenRateA: 0.8, initialB: 90, maxB: 120, normalStepCostB: 0, dashCostB: 15, regenRateB: 2.0, lowThresholdPct: 25 },
       geyserLocations: [
         { col: 5, row: 4, name: "Aurora Jet", pressure: 1.3, phase: 0.2 },
         { col: 19, row: 4, name: "Zenith Bore", pressure: 1.35, phase: 1.1 },
@@ -1651,7 +1651,9 @@
           accuracyScoreSum: 0,
           captureAccuracy: 100,
           batteryA: bp.batteryConfig.initialA,
+          maxBatteryA: bp.batteryConfig.maxA,
           batteryB: bp.batteryConfig.initialB,
+          maxBatteryB: bp.batteryConfig.maxB,
           eruptionPressure: bp.eruptionConfig.basePressureKpa,
           peakPressureObserved: bp.eruptionConfig.basePressureKpa,
           eruptionCount: 0,
@@ -1793,11 +1795,18 @@
     CELL_STATES.STEAM_BLOCKED,
   ]);
 
+  const MOVEMENT_MODES = Object.freeze({
+    NORMAL: "Normal",
+    DASH: "Dash",
+  });
+
   class PlanimeterRigController {
     constructor(audio, steam) {
       this.audio = audio;
       this.steam = steam;
-      this.stepDuration = 0.155; // seconds per grid cell
+      this.normalStepDuration = 0.16; // normal survey speed
+      this.dashStepDuration = 0.058; // high-speed dash speed
+      this.stepDuration = this.normalStepDuration;
       this.reset(0, 0);
     }
 
@@ -1814,13 +1823,72 @@
       this.lastMoveDirName = null;
       this.wheelAngle = 0;
       this.heldDir = null;
-      this.queuedDirs = [];
+      this.queuedDirs = []; // [{ dir, dash }]
+      this.movementMode = MOVEMENT_MODES.NORMAL;
+      this.shiftDashHeld = false;
+      this.isCurrentStepDash = false;
       this.activePath = []; // [{ col, row, isTurn }]
       this.wheelTracks = []; // [{ x1, y1, x2, y2, age, maxAge }]
       this.effects = []; // [{ type, col, row, age, maxAge, label }]
       this.capturedFlashes = []; // [{ col, row, age, maxAge }]
       this._steamEmitAccum = 0;
       this._turnFlashTimer = 0;
+      this._lastLowBatteryNotifyTime = -10;
+    }
+
+    setMovementMode(mode) {
+      this.movementMode =
+        mode === MOVEMENT_MODES.DASH ? MOVEMENT_MODES.DASH : MOVEMENT_MODES.NORMAL;
+      return this.movementMode;
+    }
+
+    setShiftDash(held) {
+      this.shiftDashHeld = Boolean(held);
+    }
+
+    isDashRequested() {
+      return this.shiftDashHeld || this.movementMode === MOVEMENT_MODES.DASH;
+    }
+
+    canAffordDash(levelState) {
+      if (!levelState) return false;
+      const gp = levelState.gameplay;
+      const bc = levelState.blueprint.batteryConfig;
+      return gp.batteryA >= bc.dashCostA && gp.batteryB >= bc.dashCostB;
+    }
+
+    triggerDashBurst(levelState, steps = 3, onLowBattery = null) {
+      if (!levelState) return false;
+      const bc = levelState.blueprint.batteryConfig;
+      if (!this.canAffordDash(levelState)) {
+        this._emitLowDashFeedback(levelState, bc, onLowBattery);
+        return false;
+      }
+      const dashDir = this.heldDir || this.dir;
+      this.queuedDirs.length = 0;
+      for (let i = 0; i < steps; i++) {
+        this.queuedDirs.push({ dir: dashDir, dash: true });
+      }
+      return true;
+    }
+
+    _emitLowDashFeedback(levelState, bc, onLowBattery) {
+      const gp = levelState.gameplay;
+      this.effects.push({
+        type: "blocked",
+        col: this.col,
+        row: this.row,
+        age: 0,
+        maxAge: 0.75,
+        label: "NO DASH PWR",
+      });
+      this.audio.playPing(210);
+      if (onLowBattery && gp.elapsedSeconds - this._lastLowBatteryNotifyTime >= 1.2) {
+        this._lastLowBatteryNotifyTime = gp.elapsedSeconds;
+        onLowBattery(
+          `Insufficient dash energy (need ${bc.dashCostB} B / ${bc.dashCostA} A). Normal movement remains active!`
+        );
+      }
     }
 
     invalidateActiveTrace(grid, reason = "INVALID TRACE") {
@@ -1861,10 +1929,10 @@
       }
     }
 
-    enqueueDirection(dirObj) {
+    enqueueDirection(dirObj, dash = false) {
       if (!dirObj) return;
       if (this.queuedDirs.length < 16) {
-        this.queuedDirs.push(dirObj);
+        this.queuedDirs.push({ dir: dirObj, dash: Boolean(dash) });
       }
     }
 
@@ -1878,18 +1946,18 @@
 
       const stepH = dcTotal > 0 ? CARDINAL_DIRS.RIGHT : CARDINAL_DIRS.LEFT;
       const stepV = drTotal > 0 ? CARDINAL_DIRS.DOWN : CARDINAL_DIRS.UP;
+      const wantDash = this.isDashRequested();
 
-      // Move along the longer axis first so single-axis clicks stay purely cardinal
       if (Math.abs(dcTotal) >= Math.abs(drTotal)) {
-        for (let i = 0; i < Math.abs(dcTotal); i++) this.enqueueDirection(stepH);
-        for (let i = 0; i < Math.abs(drTotal); i++) this.enqueueDirection(stepV);
+        for (let i = 0; i < Math.abs(dcTotal); i++) this.enqueueDirection(stepH, wantDash);
+        for (let i = 0; i < Math.abs(drTotal); i++) this.enqueueDirection(stepV, wantDash);
       } else {
-        for (let i = 0; i < Math.abs(drTotal); i++) this.enqueueDirection(stepV);
-        for (let i = 0; i < Math.abs(dcTotal); i++) this.enqueueDirection(stepH);
+        for (let i = 0; i < Math.abs(drTotal); i++) this.enqueueDirection(stepV, wantDash);
+        for (let i = 0; i < Math.abs(dcTotal); i++) this.enqueueDirection(stepH, wantDash);
       }
     }
 
-    update(dt, levelState, onTraceAttempt) {
+    update(dt, levelState, onTraceAttempt, onLowBattery) {
       if (!levelState) return;
       const grid = levelState.grid;
       const gp = levelState.gameplay;
@@ -1963,14 +2031,23 @@
 
       // Start next step immediately if idle and an input is waiting
       if (!this.isMoving) {
-        const nextDir = this.queuedDirs.length > 0 ? this.queuedDirs.shift() : this.heldDir;
-        if (nextDir) {
-          this._tryBeginStep(nextDir, grid);
+        let nextItem = null;
+        if (this.queuedDirs.length > 0) {
+          nextItem = this.queuedDirs.shift();
+        } else if (this.heldDir) {
+          nextItem = { dir: this.heldDir, dash: this.isDashRequested() };
+        }
+        if (nextItem) {
+          this._tryBeginStep(nextItem.dir, nextItem.dash, levelState, onLowBattery);
         }
       }
     }
 
-    _tryBeginStep(nextDir, grid) {
+    _tryBeginStep(nextDir, wantsDash, levelState, onLowBattery) {
+      const grid = levelState.grid;
+      const gp = levelState.gameplay;
+      const bc = levelState.blueprint.batteryConfig;
+
       const targetCol = this.col + nextDir.dc;
       const targetRow = this.row + nextDir.dr;
       const targetCenter = grid.gridToWorldCenter(targetCol, targetRow);
@@ -1996,6 +2073,41 @@
         });
         this.audio.playPing(240);
         return false;
+      }
+
+      // Evaluate Dual-Battery consumption & Dash eligibility
+      let performDash = Boolean(wantsDash || this.isDashRequested());
+      if (performDash) {
+        if (!this.canAffordDash(levelState)) {
+          performDash = false;
+          // Auto-fallback to Normal mode so player keeps moving cleanly
+          if (this.movementMode === MOVEMENT_MODES.DASH) {
+            this.movementMode = MOVEMENT_MODES.NORMAL;
+          }
+          this._emitLowDashFeedback(levelState, bc, onLowBattery);
+        } else {
+          gp.batteryA = Math.max(0, gp.batteryA - bc.dashCostA);
+          gp.batteryB = Math.max(0, gp.batteryB - bc.dashCostB);
+        }
+      }
+
+      if (!performDash) {
+        // Normal movement consumes minimal or zero battery and ALWAYS works even at 0 energy
+        gp.batteryA = Math.max(0, gp.batteryA - (bc.normalStepCostA || 0));
+        gp.batteryB = Math.max(0, gp.batteryB - (bc.normalStepCostB || 0));
+      }
+
+      this.isCurrentStepDash = performDash;
+      this.stepDuration = performDash ? this.dashStepDuration : this.normalStepDuration;
+      if (performDash) {
+        const curPos = grid.gridToWorldCenter(this.col, this.row);
+        this.steam.spawnRigPuff(
+          curPos.x,
+          curPos.y,
+          -nextDir.dc * 28,
+          -nextDir.dr * 28,
+          true
+        );
       }
 
       // Detect crisp 90-degree or 180-degree wheel turn feedback
@@ -3091,14 +3203,15 @@
       ctx.save();
       ctx.translate(pos.x, pos.y);
 
-      // Subtle active selection / steam aura
-      ctx.strokeStyle =
-        turnPulse > 0
-          ? `rgba(253, 224, 71, ${(0.55 + turnPulse * 0.4).toFixed(3)})`
-          : "rgba(56, 189, 248, 0.55)";
-      ctx.lineWidth = turnPulse > 0 ? 2.6 : 1.6;
+      // Subtle active selection / steam aura (high-speed dash glows bright amber)
+      ctx.strokeStyle = playerRig.isCurrentStepDash
+        ? "rgba(251, 191, 36, 0.92)"
+        : turnPulse > 0
+        ? `rgba(253, 224, 71, ${(0.55 + turnPulse * 0.4).toFixed(3)})`
+        : "rgba(56, 189, 248, 0.55)";
+      ctx.lineWidth = playerRig.isCurrentStepDash ? 3.2 : turnPulse > 0 ? 2.6 : 1.6;
       ctx.beginPath();
-      ctx.arc(0, 0, ts * (0.44 + turnPulse * 0.12), 0, Math.PI * 2);
+      ctx.arc(0, 0, ts * (playerRig.isCurrentStepDash ? 0.52 : 0.44 + turnPulse * 0.12), 0, Math.PI * 2);
       ctx.stroke();
 
       // Trailing articulated Boundary Wheel behind the rig
@@ -3294,9 +3407,15 @@
         hudCaptureAccuracy: document.getElementById("hudCaptureAccuracy"),
         territoryBar: document.getElementById("territoryBar"),
         traceFeedbackBanner: document.getElementById("traceFeedbackBanner"),
+        batteryAWidget: document.getElementById("batteryAWidget"),
+        hudBatteryAAlert: document.getElementById("hudBatteryAAlert"),
         hudBatteryAVal: document.getElementById("hudBatteryAVal"),
+        hudBatteryAPct: document.getElementById("hudBatteryAPct"),
         batteryABar: document.getElementById("batteryABar"),
+        batteryBWidget: document.getElementById("batteryBWidget"),
+        hudBatteryBAlert: document.getElementById("hudBatteryBAlert"),
         hudBatteryBVal: document.getElementById("hudBatteryBVal"),
+        hudBatteryBPct: document.getElementById("hudBatteryBPct"),
         batteryBBar: document.getElementById("batteryBBar"),
         hudPressureVal: document.getElementById("hudPressureVal"),
         pressureBar: document.getElementById("pressureBar"),
@@ -3309,6 +3428,8 @@
         hoverTerrainText: document.getElementById("hoverTerrainText"),
         hoverCellStateText: document.getElementById("hoverCellStateText"),
         rigDpad: document.getElementById("rigDpad"),
+        dashModeBtn: document.getElementById("dashModeBtn"),
+        dpadDashBtn: document.getElementById("dpadDashBtn"),
         dpadUpBtn: document.getElementById("dpadUpBtn"),
         dpadDownBtn: document.getElementById("dpadDownBtn"),
         dpadLeftBtn: document.getElementById("dpadLeftBtn"),
@@ -3440,7 +3561,9 @@
       this.el.gameOverLevelsBtn.addEventListener("click", () => this.engine.openLevelSelection());
       this.el.gameOverMenuBtn.addEventListener("click", () => this.engine.openMainMenu());
 
-      // On-screen 4-way mouse D-pad controls
+      // On-screen 4-way mouse D-pad & Dash controls
+      this.el.dashModeBtn.addEventListener("click", () => this.engine.toggleDashMode());
+      this.el.dpadDashBtn.addEventListener("click", () => this.engine.triggerDashBurst());
       this.el.dpadUpBtn.addEventListener("click", () =>
         this.engine.moveRigDirection(CARDINAL_DIRS.UP)
       );
@@ -3468,7 +3591,7 @@
             <span class="level-card-meta">${bp.gridConfig.cols}×${bp.gridConfig.rows} • ${bp.geyserLocations.length} Geysers</span>
           </div>
           <div class="level-card-title">${bp.id}. ${bp.name}</div>
-          <div class="level-card-meta">Target: ${bp.objective.targetAreaSqMeters.toFixed(0)} m² | Bat: ${bp.batteryConfig.initialA}%/${bp.batteryConfig.initialB}% | Cycle: ${bp.eruptionConfig.cycleSeconds}s</div>
+          <div class="level-card-meta">Target: ${bp.objective.targetAreaSqMeters.toFixed(0)} m² | Bat: ${bp.batteryConfig.initialA}/${bp.batteryConfig.maxA} &amp; ${bp.batteryConfig.initialB}/${bp.batteryConfig.maxB} | Cycle: ${bp.eruptionConfig.cycleSeconds}s</div>
         `;
         btn.addEventListener("click", () => this.engine.prepareLevel(idx));
         this.el.levelCardsGrid.appendChild(btn);
@@ -3530,7 +3653,7 @@
         this.el.readyObjectiveDesc.textContent = bp.objective.summary;
         this.el.readyGridStat.textContent = `${bp.gridConfig.cols} × ${bp.gridConfig.rows}`;
         this.el.readyTargetStat.textContent = `${bp.objective.targetAreaSqMeters.toFixed(1)} m²`;
-        this.el.readyBatteryStat.textContent = `${bp.batteryConfig.initialA}% / ${bp.batteryConfig.initialB}%`;
+        this.el.readyBatteryStat.textContent = `${bp.batteryConfig.initialA}/${bp.batteryConfig.maxA} & ${bp.batteryConfig.initialB}/${bp.batteryConfig.maxB}`;
         this.el.readyEruptionStat.textContent = `${bp.geyserLocations.length} / ${bp.eruptionConfig.cycleSeconds}s`;
         this.el.panelReady.classList.remove("hidden");
       } else if (state === GAME_STATES.PAUSED && levelState) {
@@ -3545,7 +3668,7 @@
       this.el.completeCapturedStat.textContent = `${gp.capturedArea.toFixed(1)} / ${gp.targetArea.toFixed(1)} m²`;
         this.el.completeAccuracyStat.textContent = `${Math.round(gp.captureAccuracy)}%`;
         this.el.completeTimeStat.textContent = formatTime(gp.elapsedSeconds);
-        this.el.completeBatteryStat.textContent = `${Math.round(gp.batteryA)}% / ${Math.round(gp.batteryB)}%`;
+        this.el.completeBatteryStat.textContent = `${Math.round(gp.batteryA)}/${gp.maxBatteryA} & ${Math.round(gp.batteryB)}/${gp.maxBatteryB}`;
         this.el.completeNextBtn.disabled = index >= total - 1;
         this.el.completeNextBtn.textContent = index >= total - 1 ? "All 10 Complete" : "Next Level";
         this.el.panelLevelComplete.classList.remove("hidden");
@@ -3596,12 +3719,46 @@
       this.el.hudCapturedPct.textContent = `${pct}%`;
       this.el.territoryBar.style.width = `${pct}%`;
 
-      const batA = Math.max(0, Math.min(100, Math.round(gp.batteryA)));
-      const batB = Math.max(0, Math.min(100, Math.round(gp.batteryB)));
-      this.el.hudBatteryAVal.textContent = `${batA}%`;
-      this.el.batteryABar.style.width = `${batA}%`;
-      this.el.hudBatteryBVal.textContent = `${batB}%`;
-      this.el.batteryBBar.style.width = `${batB}%`;
+      const bc = levelState.blueprint.batteryConfig;
+      this._syncBatteryGauge(
+        gp.batteryA,
+        gp.maxBatteryA,
+        bc.lowThresholdPct,
+        this.el.batteryAWidget,
+        this.el.hudBatteryAVal,
+        this.el.hudBatteryAPct,
+        this.el.batteryABar,
+        this.el.hudBatteryAAlert,
+        "battery-a-fill"
+      );
+      this._syncBatteryGauge(
+        gp.batteryB,
+        gp.maxBatteryB,
+        bc.lowThresholdPct,
+        this.el.batteryBWidget,
+        this.el.hudBatteryBVal,
+        this.el.hudBatteryBPct,
+        this.el.batteryBBar,
+        this.el.hudBatteryBAlert,
+        "battery-b-fill"
+      );
+
+      // Sync Dash mode & burst availability indicators
+      const canDash = this.engine.playerRig.canAffordDash(levelState);
+      const dashActive = this.engine.playerRig.isDashRequested();
+      if (this.el.dashModeBtn) {
+        this.el.dashModeBtn.classList.toggle("active", dashActive && canDash);
+        this.el.dashModeBtn.classList.toggle("depleted", !canDash);
+        this.el.dashModeBtn.setAttribute("aria-pressed", String(dashActive));
+        this.el.dashModeBtn.textContent = !canDash
+          ? "Mode: Normal (Dash Low)"
+          : dashActive
+          ? "Mode: Dash ⚡"
+          : "Mode: Normal";
+      }
+      if (this.el.dpadDashBtn) {
+        this.el.dpadDashBtn.classList.toggle("disabled-dash", !canDash);
+      }
 
       const kpa = Math.round(gp.eruptionPressure);
       const pPct = Math.max(0, Math.min(100, (kpa / ENGINE_CONFIG.maxPressureKpa) * 100));
@@ -3610,6 +3767,32 @@
 
       this.el.hudTimerText.textContent = formatTime(gp.elapsedSeconds);
       this.el.hudEruptionCount.textContent = String(gp.eruptionCount);
+    }
+
+    _syncBatteryGauge(val, max, lowThresholdPct, widgetEl, valEl, pctEl, barEl, alertEl, baseFillClass) {
+      const safeMax = Math.max(1, max || 100);
+      const clamped = Math.max(0, Math.min(safeMax, val));
+      const pct = Math.round((clamped / safeMax) * 100);
+      const isEmpty = clamped < 1;
+      const isLow = !isEmpty && pct <= (lowThresholdPct || 25);
+
+      valEl.textContent = `${Math.round(clamped)} / ${safeMax}`;
+      pctEl.textContent = `${pct}%`;
+      barEl.style.width = `${pct}%`;
+      barEl.className = `meter-fill ${baseFillClass}${isEmpty ? " empty" : isLow ? " low" : ""}`;
+
+      widgetEl.classList.toggle("battery-low", isLow);
+      widgetEl.classList.toggle("battery-empty", isEmpty);
+
+      if (isEmpty) {
+        alertEl.textContent = "EMPTY";
+        alertEl.className = "battery-badge empty";
+      } else if (isLow) {
+        alertEl.textContent = "LOW";
+        alertEl.className = "battery-badge";
+      } else {
+        alertEl.className = "battery-badge hidden";
+      }
     }
 
     updateHover(tile) {
@@ -3736,8 +3919,40 @@
 
     moveRigDirection(dirObj) {
       if (!this.stateManager.is(GAME_STATES.PLAYING)) return false;
-      this.playerRig.enqueueDirection(dirObj);
+      this.playerRig.enqueueDirection(dirObj, this.playerRig.isDashRequested());
       return true;
+    }
+
+    toggleDashMode() {
+      if (!this.stateManager.is(GAME_STATES.PLAYING) || !this.levelState) return false;
+      const nextMode =
+        this.playerRig.movementMode === MOVEMENT_MODES.DASH
+          ? MOVEMENT_MODES.NORMAL
+          : MOVEMENT_MODES.DASH;
+      if (nextMode === MOVEMENT_MODES.DASH && !this.playerRig.canAffordDash(this.levelState)) {
+        const bc = this.levelState.blueprint.batteryConfig;
+        this.playerRig.setMovementMode(MOVEMENT_MODES.NORMAL);
+        this.hud.showTraceFeedback(
+          `Insufficient dash energy (need ${bc.dashCostB} B / ${bc.dashCostA} A). Normal movement remains active!`,
+          "error"
+        );
+        this.hud.updateLiveGameplayHUD(this.levelState);
+        this.audio.playPing(210);
+        return false;
+      }
+      this.playerRig.setMovementMode(nextMode);
+      this.hud.updateLiveGameplayHUD(this.levelState);
+      this.audio.playPing(nextMode === MOVEMENT_MODES.DASH ? 680 : 480);
+      return true;
+    }
+
+    triggerDashBurst() {
+      if (!this.stateManager.is(GAME_STATES.PLAYING) || !this.levelState) return false;
+      const ok = this.playerRig.triggerDashBurst(this.levelState, 3, (msg) => {
+        this.hud.showTraceFeedback(msg, "error");
+      });
+      this.hud.updateLiveGameplayHUD(this.levelState);
+      return ok;
     }
 
     openMainMenu() {
@@ -3901,6 +4116,16 @@
       };
 
       window.addEventListener("keydown", (e) => {
+        if (e.key === "Shift") {
+          this.playerRig.setShiftDash(true);
+          if (this.levelState) this.hud.updateLiveGameplayHUD(this.levelState);
+          return;
+        }
+        if (e.code === "Space" && this.stateManager.is(GAME_STATES.PLAYING)) {
+          e.preventDefault();
+          this.triggerDashBurst();
+          return;
+        }
         const key = e.key.toLowerCase();
         const dir = keyToDir(key);
         if (dir && this.stateManager.is(GAME_STATES.PLAYING)) {
@@ -3928,6 +4153,11 @@
       });
 
       window.addEventListener("keyup", (e) => {
+        if (e.key === "Shift") {
+          this.playerRig.setShiftDash(false);
+          if (this.levelState) this.hud.updateLiveGameplayHUD(this.levelState);
+          return;
+        }
         const dir = keyToDir(e.key.toLowerCase());
         if (dir && this.playerRig.heldDir && this.playerRig.heldDir.name === dir.name) {
           this.playerRig.setHeldDirection(null);
@@ -3936,6 +4166,7 @@
 
       window.addEventListener("blur", () => {
         this.playerRig.setHeldDirection(null);
+        this.playerRig.setShiftDash(false);
         this.isDragging = false;
         this._didPanDrag = false;
         this.canvas.classList.remove("panning");
@@ -4138,10 +4369,13 @@
         }
       }
 
-      // Update controllable vent-steam planimeter rig & exact territory-area objective
-      this.playerRig.update(dt, this.levelState, (result) => {
-        this._handleTraceAttempt(result);
-      });
+      // Update controllable vent-steam planimeter rig, dual-battery dash, & exact territory objective
+      this.playerRig.update(
+        dt,
+        this.levelState,
+        (result) => this._handleTraceAttempt(result),
+        (lowBatMsg) => this.hud.showTraceFeedback(lowBatMsg, "error")
+      );
 
       // Sync captured territory & remaining area directly from grid cells
       gp.capturedArea = grid.calculateTerritoryAreaSqMeters();
@@ -4169,9 +4403,15 @@
       gp.eruptionPressure += (targetPressure - gp.eruptionPressure) * Math.min(1, dt * 3.5);
       gp.peakPressureObserved = Math.max(gp.peakPressureObserved, gp.eruptionPressure);
 
-      // Gentle battery telemetry drain per level's battery configuration
-      gp.batteryA = Math.max(0, gp.batteryA - bc.drainRateA * dt);
-      gp.batteryB = Math.max(0, gp.batteryB - bc.drainRateB * dt);
+      // Battery recharge: rapid recharge inside Safe zones, gentle trickle for Battery B when not dashing
+      const rigCellState = grid.getCellState(this.playerRig.col, this.playerRig.row);
+      const inSafeZone = rigCellState === CELL_STATES.SAFE_ZONE;
+      if (inSafeZone) {
+        gp.batteryA = Math.min(gp.maxBatteryA, gp.batteryA + bc.regenRateA * 3.0 * dt);
+        gp.batteryB = Math.min(gp.maxBatteryB, gp.batteryB + bc.regenRateB * 3.0 * dt);
+      } else if (!this.playerRig.isCurrentStepDash) {
+        gp.batteryB = Math.min(gp.maxBatteryB, gp.batteryB + bc.regenRateB * 0.35 * dt);
+      }
 
       this.steam.update(dt, this.levelState, gp.elapsedSeconds);
 
@@ -4180,10 +4420,8 @@
         this.hud.updateLiveGameplayHUD(this.levelState);
       }
 
-      // Check failure conditions
-      if (gp.batteryA <= 0 || gp.batteryB <= 0) {
-        this.triggerGameOver("Battery reserve depleted before survey completion.");
-      } else if (gp.eruptionCount > bp.objective.maxEruptionsAllowed) {
+      // Check eruption limit failure condition (normal movement continues even when dash battery is low)
+      if (gp.eruptionCount > bp.objective.maxEruptionsAllowed) {
         this.triggerGameOver(
           `Exceeded maximum safe eruption limit (${bp.objective.maxEruptionsAllowed}) for ${bp.code}.`
         );
