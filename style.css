@@ -109,6 +109,31 @@ body {
   flex-wrap: wrap;
 }
 
+.audio-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  padding: 0.14rem 0.42rem 0.14rem 0.14rem;
+}
+
+.volume-slider {
+  width: 66px;
+  height: 4px;
+  accent-color: var(--accent-cyan);
+  cursor: pointer;
+}
+
+.volume-val {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  min-width: 2.1rem;
+  text-align: right;
+}
+
 button {
   font-family: inherit;
   cursor: pointer;
@@ -431,6 +456,22 @@ button:disabled {
 }
 
 .warning-timer.urgent {
+  color: #fca5a5;
+}
+
+.dash-cd-ready {
+  color: #6ee7b7;
+}
+
+.dash-cd-wait {
+  color: #fbbf24;
+}
+
+.geyser-status-warn {
+  color: #fde68a;
+}
+
+.geyser-status-erupt {
   color: #fca5a5;
 }
 

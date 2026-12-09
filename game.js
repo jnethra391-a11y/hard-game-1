@@ -298,8 +298,20 @@
     constructor() {
       this.ctx = null;
       this.muted = true;
+      this.volume = 0.7;
+      this.masterGain = null;
       this.ambientGain = null;
       this.ambientOsc = null;
+      this._noiseBuffer = null;
+    }
+
+    setVolume(pctOrUnit) {
+      const normalized = pctOrUnit > 1 ? pctOrUnit / 100 : pctOrUnit;
+      this.volume = Math.max(0, Math.min(1, Number.isFinite(normalized) ? normalized : 0.7));
+      if (this.ctx && this.masterGain) {
+        this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03);
+      }
+      return this.volume;
     }
 
     toggleMute() {
@@ -310,6 +322,9 @@
         this.playPing(520);
       } else {
         this._setAmbientActive(false);
+      }
+      if (this.ctx && this.masterGain) {
+        this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03);
       }
       return this.muted;
     }
@@ -325,56 +340,145 @@
       if (!AudioCtx) return;
 
       this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.muted ? 0 : this.volume;
+      this.masterGain.connect(this.ctx.destination);
+
       this.ambientGain = this.ctx.createGain();
       this.ambientGain.gain.value = 0;
-      this.ambientGain.connect(this.ctx.destination);
+      this.ambientGain.connect(this.masterGain);
 
       this.ambientOsc = this.ctx.createOscillator();
       this.ambientOsc.type = "triangle";
       this.ambientOsc.frequency.value = 52;
       this.ambientOsc.connect(this.ambientGain);
       this.ambientOsc.start();
+
+      // Pre-build 0.5s white noise buffer for steam hiss & eruption SFX
+      const sampleCount = Math.floor(this.ctx.sampleRate * 0.5);
+      this._noiseBuffer = this.ctx.createBuffer(1, sampleCount, this.ctx.sampleRate);
+      const data = this._noiseBuffer.getChannelData(0);
+      for (let i = 0; i < sampleCount; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
     }
 
     _setAmbientActive(active) {
       if (!this.ctx || !this.ambientGain) return;
       const now = this.ctx.currentTime;
       this.ambientGain.gain.cancelScheduledValues(now);
-      this.ambientGain.gain.setTargetAtTime(active ? 0.025 : 0, now, 0.12);
+      this.ambientGain.gain.setTargetAtTime(active ? 0.028 : 0, now, 0.12);
+    }
+
+    _outNode() {
+      return this.masterGain || (this.ctx ? this.ctx.destination : null);
+    }
+
+    _playTone(freq, duration = 0.14, type = "sine", peakGain = 0.06, endFreq = null, delay = 0) {
+      if (this.muted || !this.ctx) return;
+      const out = this._outNode();
+      if (!out) return;
+      const start = this.ctx.currentTime + delay;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, start);
+      if (endFreq !== null) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), start + duration);
+      }
+      gain.gain.setValueAtTime(peakGain, start);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(start);
+      osc.stop(start + duration + 0.02);
     }
 
     playPing(freq = 620) {
+      this._playTone(freq, 0.15, "sine", 0.05);
+    }
+
+    playMoveStep(isTurn = false) {
+      if (isTurn) {
+        this._playTone(460, 0.08, "triangle", 0.045, 580);
+      } else {
+        this._playTone(280, 0.055, "sine", 0.03, 330);
+      }
+    }
+
+    playTracePoint(isAnchor = false) {
+      if (isAnchor) {
+        this._playTone(540, 0.12, "sine", 0.055, 720);
+      } else {
+        this._playTone(620, 0.06, "sine", 0.035, 680);
+      }
+    }
+
+    playDash() {
+      this._playTone(240, 0.18, "sawtooth", 0.055, 860);
+      this._playTone(480, 0.14, "triangle", 0.04, 1020, 0.02);
+    }
+
+    playCaptureSuccess(isExactWin = false) {
+      const notes = isExactWin ? [523.25, 659.25, 783.99, 1046.5] : [493.88, 622.25, 739.99];
+      notes.forEach((f, idx) => this._playTone(f, 0.22, "triangle", 0.06, null, idx * 0.065));
+    }
+
+    playInvalidCapture() {
+      this._playTone(300, 0.14, "sawtooth", 0.055, 200, 0);
+      this._playTone(210, 0.18, "sawtooth", 0.05, 140, 0.11);
+    }
+
+    playBatteryWarning() {
+      this._playTone(760, 0.09, "square", 0.035, 680, 0);
+      this._playTone(640, 0.11, "square", 0.035, 520, 0.11);
+    }
+
+    playEruptionWarning() {
+      this._playTone(440, 0.12, "triangle", 0.065, 520, 0);
+      this._playTone(554, 0.12, "triangle", 0.065, 440, 0.14);
+      this._playTone(440, 0.16, "triangle", 0.055, 520, 0.28);
+    }
+
+    playActiveEruption() {
       if (this.muted || !this.ctx) return;
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(0.05, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.17);
+      const out = this._outNode();
+      if (!out) return;
+      // Low sub-bass rumble + pressurized filtered steam hiss
+      this._playTone(88, 0.48, "sawtooth", 0.095, 42, 0);
+      if (this._noiseBuffer) {
+        const now = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this._noiseBuffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(1100, now);
+        filter.Q.value = 1.4;
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(out);
+        src.start(now);
+        src.stop(now + 0.46);
+      }
+    }
+
+    playLevelComplete(isFinal = false) {
+      if (isFinal) {
+        this.playVictoryFanfare();
+        return;
+      }
+      const notes = [440, 554.37, 659.25, 880];
+      notes.forEach((f, idx) => this._playTone(f, 0.28, "triangle", 0.065, null, idx * 0.08));
     }
 
     playVictoryFanfare() {
-      if (this.muted || !this.ctx) return;
       const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
-      const base = this.ctx.currentTime;
-      notes.forEach((freq, idx) => {
-        const start = base + idx * 0.095;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = idx === notes.length - 1 ? "triangle" : "sine";
-        osc.frequency.setValueAtTime(freq, start);
-        gain.gain.setValueAtTime(0.06, start);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.45);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(start);
-        osc.stop(start + 0.46);
-      });
+      notes.forEach((f, idx) =>
+        this._playTone(f, 0.45, idx === notes.length - 1 ? "triangle" : "sine", 0.07, null, idx * 0.095)
+      );
     }
   }
 
@@ -2867,7 +2971,7 @@
         maxAge: 0.75,
         label: `LOW BAT ${which}`,
       });
-      this.audio.playPing(210);
+      this.audio.playBatteryWarning();
       if (onLowBattery && gp.elapsedSeconds - this._lastLowBatteryNotifyTime >= 1.2) {
         this._lastLowBatteryNotifyTime = gp.elapsedSeconds;
         onLowBattery(
@@ -3127,7 +3231,8 @@
       }
 
       // Detect crisp 90-degree or 180-degree wheel turn feedback
-      if (this.lastMoveDirName && this.lastMoveDirName !== nextDir.name) {
+      const didTurn = Boolean(this.lastMoveDirName && this.lastMoveDirName !== nextDir.name);
+      if (didTurn) {
         this._turnFlashTimer = 0.28;
         this.effects.push({
           type: "turn",
@@ -3142,9 +3247,11 @@
         if (this.activePath.length > 0) {
           this.activePath[this.activePath.length - 1].isTurn = true;
         }
-        this.audio.playPing(520);
+      }
+      if (performDash) {
+        this.audio.playDash();
       } else {
-        this.audio.playPing(420);
+        this.audio.playMoveStep(didTurn);
       }
 
       this.dir = nextDir;
@@ -3199,6 +3306,7 @@
             maxAge: 0.55,
             label: "ANCHOR",
           });
+          this.audio.playTracePoint(true);
         }
         return;
       }
@@ -3261,6 +3369,7 @@
 
       // 5. Continue extending the visible boundary path
       this.activePath.push({ col: this.col, row: this.row, isTurn: false });
+      this.audio.playTracePoint(false);
     }
 
     _finalizeTraceEvaluation(grid, evaluation, onTraceAttempt) {
@@ -3273,7 +3382,7 @@
           maxAge: 0.95,
           label: evaluation.reasonCode,
         });
-        this.audio.playPing(220);
+        this.audio.playInvalidCapture();
         if (onTraceAttempt) {
           onTraceAttempt({
             valid: false,
@@ -3296,7 +3405,7 @@
         maxAge: 0.95,
         label: `+${gainedArea.toFixed(1)} m²`,
       });
-      this.audio.playPing(740);
+      this.audio.playCaptureSuccess();
       if (onTraceAttempt) {
         onTraceAttempt({
           valid: true,
@@ -3622,6 +3731,10 @@
       this.width = 0;
       this.height = 0;
       this.dpr = 1;
+      // Performance caches: offscreen static terrain canvas + pre-baked soft steam sprites
+      this._terrainCacheCanvas = null;
+      this._terrainCacheKey = "";
+      this._steamSprites = null;
     }
 
     resize() {
@@ -3656,6 +3769,7 @@
       ctx.fillRect(10, 12, worldW, worldH);
 
       this._drawTerrain(ctx, level.grid, ts, animTime);
+      this._drawGeothermalGlow(ctx, level, worldW, worldH, animTime);
       this._drawCellStates(ctx, level.grid, ts, animTime);
       this._drawNodeObjectiveZones(ctx, level, ts, animTime);
       this._drawRoutePreWarnings(ctx, level, ts, animTime);
@@ -3752,7 +3866,17 @@
       ctx.restore();
     }
 
-    _drawTerrain(ctx, grid, ts, elapsed) {
+    _ensureTerrainCache(grid, ts) {
+      const key = `${grid.cols}x${grid.rows}@${ts}:${grid.seed}`;
+      if (this._terrainCacheCanvas && this._terrainCacheKey === key) {
+        return this._terrainCacheCanvas;
+      }
+      const off = this._terrainCacheCanvas || document.createElement("canvas");
+      off.width = grid.cols * ts;
+      off.height = grid.rows * ts;
+      const octx = off.getContext("2d");
+      octx.clearRect(0, 0, off.width, off.height);
+
       for (let row = 0; row < grid.rows; row++) {
         for (let col = 0; col < grid.cols; col++) {
           const tile = grid.tiles[row][col];
@@ -3760,39 +3884,82 @@
           const x = col * ts;
           const y = row * ts;
 
-          ctx.fillStyle = tile.variation > 0.5 ? spec.fill : spec.altFill;
-          ctx.fillRect(x, y, ts, ts);
+          octx.fillStyle = tile.variation > 0.5 ? spec.fill : spec.altFill;
+          octx.fillRect(x, y, ts, ts);
 
-          if (tile.type === "pool") {
-            const shimmer = 0.08 + 0.05 * Math.sin(elapsed * 2 + col + row);
-            ctx.fillStyle = `rgba(103, 232, 249, ${shimmer.toFixed(3)})`;
-            ctx.fillRect(x + 3, y + 3, ts - 6, ts - 6);
-          } else if (tile.type === "thin") {
-            ctx.strokeStyle = "rgba(248, 113, 113, 0.28)";
-            ctx.lineWidth = 1.1;
-            ctx.beginPath();
-            ctx.moveTo(x + 7, y + ts - 9);
-            ctx.lineTo(x + ts * 0.52, y + ts * 0.44);
-            ctx.lineTo(x + ts - 7, y + 10);
-            ctx.stroke();
+          if (tile.type === "thin") {
+            octx.strokeStyle = "rgba(248, 113, 113, 0.34)";
+            octx.lineWidth = 1.15;
+            octx.beginPath();
+            octx.moveTo(x + 7, y + ts - 9);
+            octx.lineTo(x + ts * 0.52, y + ts * 0.44);
+            octx.lineTo(x + ts - 7, y + 10);
+            octx.stroke();
           } else if (tile.type === "sulfur" && tile.variation > 0.55) {
-            ctx.fillStyle = "rgba(250, 204, 21, 0.14)";
-            ctx.beginPath();
-            ctx.arc(x + ts * 0.65, y + ts * 0.35, 5, 0, Math.PI * 2);
-            ctx.fill();
+            octx.fillStyle = "rgba(250, 204, 21, 0.16)";
+            octx.beginPath();
+            octx.arc(x + ts * 0.65, y + ts * 0.35, 5, 0, Math.PI * 2);
+            octx.fill();
           } else if (tile.type === "basalt") {
-            ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
-            ctx.fillRect(x + 2, y + 2, ts - 4, 3);
+            octx.fillStyle = "rgba(0, 0, 0, 0.24)";
+            octx.fillRect(x + 2, y + 2, ts - 4, 3);
           } else if (tile.type === "sinter" && tile.variation > 0.68) {
-            ctx.fillStyle = "rgba(226, 232, 240, 0.06)";
-            ctx.fillRect(x + 8, y + ts * 0.65, ts * 0.45, 2);
+            octx.fillStyle = "rgba(226, 232, 240, 0.06)";
+            octx.fillRect(x + 8, y + ts * 0.65, ts * 0.45, 2);
           }
 
-          ctx.strokeStyle = spec.stroke;
-          ctx.lineWidth = 0.75;
-          ctx.strokeRect(x + 0.5, y + 0.5, ts - 1, ts - 1);
+          octx.strokeStyle = spec.stroke;
+          octx.lineWidth = 0.75;
+          octx.strokeRect(x + 0.5, y + 0.5, ts - 1, ts - 1);
         }
       }
+      this._terrainCacheCanvas = off;
+      this._terrainCacheKey = key;
+      return off;
+    }
+
+    _drawTerrain(ctx, grid, ts, elapsed) {
+      const cache = this._ensureTerrainCache(grid, ts);
+      ctx.drawImage(cache, 0, 0);
+
+      // Lightweight dynamic shimmer pass ONLY for mineral pool tiles
+      const shimmerBase = 0.08 + 0.05 * Math.sin(elapsed * 2.1);
+      ctx.fillStyle = `rgba(103, 232, 249, ${shimmerBase.toFixed(3)})`;
+      for (let row = 0; row < grid.rows; row++) {
+        for (let col = 0; col < grid.cols; col++) {
+          if (grid.tiles[row][col].type === "pool") {
+            ctx.fillRect(col * ts + 3, row * ts + 3, ts - 6, ts - 6);
+          }
+        }
+      }
+    }
+
+    _drawGeothermalGlow(ctx, level, worldW, worldH, elapsed) {
+      const ec = level.blueprint.eruptionConfig;
+      const pressureRatio = Math.max(
+        0,
+        Math.min(1, (level.gameplay.eruptionPressure - 80) / Math.max(100, ec.criticalThresholdKpa - 80))
+      );
+      if (pressureRatio <= 0.1) return;
+
+      const ts = level.grid.cellSize;
+      const pulse = 0.7 + 0.3 * Math.sin(elapsed * 3.0);
+      ctx.save();
+      for (const g of level.geysers) {
+        const cx = (g.col + 0.5) * ts;
+        const cy = (g.row + 0.5) * ts;
+        const radius = ts * (2.1 + pressureRatio * 1.1);
+        const alpha = (0.08 + pressureRatio * 0.14) * pulse;
+        const isHot = g.state === "erupting" || g.state === "warning";
+        const grad = ctx.createRadialGradient(cx, cy, ts * 0.2, cx, cy, radius);
+        grad.addColorStop(0, isHot ? `rgba(249, 115, 22, ${alpha.toFixed(3)})` : `rgba(56, 189, 248, ${alpha.toFixed(3)})`);
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     _drawHotSprings(ctx, springs, ts, elapsed) {
@@ -4029,28 +4196,30 @@
       const edges = grid.getBoundaryEdges(CELL_STATES.PLAYER_TERRITORY);
       if (edges.length === 0) return;
 
+      const glowPulse = 0.8 + 0.2 * Math.sin(elapsed * 3.2);
       ctx.save();
-      // Outer glow
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
-      ctx.lineWidth = 5;
       ctx.lineCap = "round";
       ctx.beginPath();
       for (const e of edges) {
         ctx.moveTo(e.x1, e.y1);
         ctx.lineTo(e.x2, e.y2);
       }
+
+      // Soft wide outer geothermal bloom (fast multi-pass stroke instead of shadowBlur)
+      ctx.strokeStyle = `rgba(14, 165, 233, ${(0.18 * glowPulse).toFixed(3)})`;
+      ctx.lineWidth = 10;
       ctx.stroke();
 
-      // Crisp animated perimeter line
-      ctx.strokeStyle = "#38bdf8";
+      // Mid neon glow
+      ctx.strokeStyle = `rgba(56, 189, 248, ${(0.44 * glowPulse).toFixed(3)})`;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+
+      // Crisp animated perimeter core
+      ctx.strokeStyle = "#7dd3fc";
       ctx.lineWidth = 2.2;
-      ctx.setLineDash([7, 4]);
-      ctx.lineDashOffset = -elapsed * 16;
-      ctx.beginPath();
-      for (const e of edges) {
-        ctx.moveTo(e.x1, e.y1);
-        ctx.lineTo(e.x2, e.y2);
-      }
+      ctx.setLineDash([8, 4]);
+      ctx.lineDashOffset = -elapsed * 18;
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
@@ -4653,15 +4822,47 @@
       }
     }
 
+    _ensureSteamSprites() {
+      if (this._steamSprites) return this._steamSprites;
+      const makeSprite = (rgb) => {
+        const c = document.createElement("canvas");
+        c.width = 32;
+        c.height = 32;
+        const sctx = c.getContext("2d");
+        const grad = sctx.createRadialGradient(16, 16, 2, 16, 16, 16);
+        grad.addColorStop(0, `rgba(${rgb}, 0.95)`);
+        grad.addColorStop(0.55, `rgba(${rgb}, 0.45)`);
+        grad.addColorStop(1, `rgba(${rgb}, 0)`);
+        sctx.fillStyle = grad;
+        sctx.fillRect(0, 0, 32, 32);
+        return c;
+      };
+      this._steamSprites = {
+        sky: makeSprite("186, 230, 253"),
+        gold: makeSprite("253, 230, 138"),
+        mist: makeSprite("226, 232, 240"),
+      };
+      return this._steamSprites;
+    }
+
     _drawParticles(ctx, particles) {
+      if (particles.length === 0) return;
+      const sprites = this._ensureSteamSprites();
+      ctx.save();
       for (const p of particles) {
         const t = p.life / p.maxLife;
         const alpha = (1 - t) * (p.alphaMax || 0.42);
-        ctx.fillStyle = `rgba(${p.color}, ${alpha.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-        ctx.fill();
+        if (alpha <= 0.01) continue;
+        const sprite = p.color.startsWith("253")
+          ? sprites.gold
+          : p.color.startsWith("125") || p.color.startsWith("186") || p.color.startsWith("207")
+          ? sprites.sky
+          : sprites.mist;
+        const d = p.radius * 2.2;
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(sprite, p.x - d / 2, p.y - d / 2, d, d);
       }
+      ctx.restore();
     }
 
     _drawSteamClouds(ctx, clouds, elapsed) {
@@ -4708,6 +4909,8 @@
         toggleBoundsBtn: document.getElementById("toggleBoundsBtn"),
         toggleWarningsBtn: document.getElementById("toggleWarningsBtn"),
         toggleAudioBtn: document.getElementById("toggleAudioBtn"),
+        audioVolumeSlider: document.getElementById("audioVolumeSlider"),
+        audioVolumeVal: document.getElementById("audioVolumeVal"),
         resetViewBtn: document.getElementById("resetViewBtn"),
         levelIndexPill: document.getElementById("levelIndexPill"),
         hudLevelName: document.getElementById("hudLevelName"),
@@ -4733,9 +4936,13 @@
         hudBatteryBVal: document.getElementById("hudBatteryBVal"),
         hudBatteryBPct: document.getElementById("hudBatteryBPct"),
         batteryBBar: document.getElementById("batteryBBar"),
+        hudDashCooldown: document.getElementById("hudDashCooldown"),
+        hudDashBatCost: document.getElementById("hudDashBatCost"),
         pressureWidget: document.getElementById("pressureWidget"),
         hudEruptionPhase: document.getElementById("hudEruptionPhase"),
         hudWarningTimer: document.getElementById("hudWarningTimer"),
+        hudGeyserStatus: document.getElementById("hudGeyserStatus"),
+        hudCriticalVal: document.getElementById("hudCriticalVal"),
         hudPressureVal: document.getElementById("hudPressureVal"),
         pressureBar: document.getElementById("pressureBar"),
         tutorialPanel: document.getElementById("tutorialPanel"),
@@ -4882,6 +5089,16 @@
         this.el.toggleAudioBtn.setAttribute("aria-pressed", String(!muted));
         this.el.toggleAudioBtn.textContent = muted ? "Audio: Muted" : "Audio: Active";
       });
+      if (this.el.audioVolumeSlider && this.el.audioVolumeVal) {
+        this.el.audioVolumeSlider.addEventListener("input", (e) => {
+          const valPct = Number(e.target.value);
+          this.engine.audio.setVolume(valPct);
+          this.el.audioVolumeVal.textContent = `${Math.round(valPct)}%`;
+          if (valPct > 0 && this.engine.audio.muted) {
+            this.el.toggleAudioBtn.click();
+          }
+        });
+      }
       this.el.resetViewBtn.addEventListener("click", () => this.engine.resetCamera());
 
       // Main menu overlay, Instructions & Reset Progress
@@ -5307,6 +5524,14 @@
       const cdMax = Math.max(0.1, this.engine.playerRig.dashCooldownMax);
       const onCooldown = cdLeft > 0;
 
+      if (this.el.hudDashCooldown) {
+        this.el.hudDashCooldown.textContent = onCooldown ? `${cdLeft.toFixed(1)}s` : "Ready";
+        this.el.hudDashCooldown.className = onCooldown ? "dash-cd-wait" : "dash-cd-ready";
+      }
+      if (this.el.hudDashBatCost) {
+        this.el.hudDashBatCost.textContent = `Cost: ${levelState.blueprint.dashConfig.batteryCost} ${selBat}`;
+      }
+
       if (this.el.dashActionBtn && this.el.dashActionLabel && this.el.dashCooldownBar) {
         this.el.dashActionBtn.classList.toggle("cooldown", onCooldown);
         this.el.dashActionBtn.classList.toggle("depleted", !canDash);
@@ -5379,6 +5604,28 @@
         }
       }
 
+      // Sync Current Geyser Status summary in primary HUD strip
+      if (this.el.hudGeyserStatus) {
+        const geysers = levelState.geysers || [];
+        const eruptCount = geysers.filter((g) => g.state === "erupting").length;
+        const warnCount = geysers.filter((g) => g.state === "warning").length;
+        this.el.hudGeyserStatus.className = "";
+        if (ec.eruptionsDisabled) {
+          this.el.hudGeyserStatus.textContent = `${geysers.length} Calm`;
+        } else if (eruptCount > 0) {
+          this.el.hudGeyserStatus.textContent = `${eruptCount}/${geysers.length} Erupting`;
+          this.el.hudGeyserStatus.className = "geyser-status-erupt";
+        } else if (warnCount > 0) {
+          this.el.hudGeyserStatus.textContent = `${warnCount}/${geysers.length} Warning`;
+          this.el.hudGeyserStatus.className = "geyser-status-warn";
+        } else {
+          this.el.hudGeyserStatus.textContent = `${geysers.length} Calm`;
+        }
+      }
+      if (this.el.hudCriticalVal) {
+        this.el.hudCriticalVal.textContent = `${ec.criticalThresholdKpa} kPa`;
+      }
+
       // Sync Level 1 Calm Basin tutorial checklist steps
       if (levelState.blueprint.id === 1 && gp.tutorialProgress) {
         this._syncTutorialStep(this.el.tutStepMove, gp.tutorialProgress.moved);
@@ -5406,6 +5653,9 @@
       const pct = Math.round((clamped / safeMax) * 100);
       const isEmpty = clamped < 1;
       const isLow = !isEmpty && pct <= (lowThresholdPct || 25);
+      const wasLowOrEmpty =
+        widgetEl.classList.contains("battery-low") ||
+        widgetEl.classList.contains("battery-empty");
 
       valEl.textContent = `${Math.round(clamped)} / ${safeMax}`;
       pctEl.textContent = `${pct}%`;
@@ -5414,6 +5664,10 @@
 
       widgetEl.classList.toggle("battery-low", isLow);
       widgetEl.classList.toggle("battery-empty", isEmpty);
+
+      if ((isLow || isEmpty) && !wasLowOrEmpty && this.engine.stateManager.is(GAME_STATES.PLAYING)) {
+        this.engine.audio.playBatteryWarning();
+      }
 
       if (isEmpty) {
         alertEl.textContent = "EMPTY";
@@ -5771,9 +6025,9 @@
       }
       if (this.levelState && this.levelState.blueprint.id === 10) {
         this._startVictoryCelebration();
-        this.audio.playVictoryFanfare();
+        this.audio.playLevelComplete(true);
       } else {
-        this.audio.playPing(780);
+        this.audio.playLevelComplete(false);
       }
       return this.stateManager.setState(GAME_STATES.LEVEL_COMPLETE);
     }
@@ -6188,7 +6442,7 @@
             "ERUPTION WARNING: Geothermal pressure spiking — steer clear of yellow vent routes!",
             "error"
           );
-          this.audio.playPing(520);
+          this.audio.playEruptionWarning();
         } else if (nextPhase === ERUPTION_PHASES.ERUPTING) {
           // Clear queued click-paths so the rig doesn't blindly walk into newly blocked routes
           this.playerRig.queuedDirs.length = 0;
@@ -6196,7 +6450,7 @@
             "ACTIVE ERUPTION: Steam routes temporarily blocked & thermal hazard zones active!",
             "error"
           );
-          this.audio.playPing(195);
+          this.audio.playActiveEruption();
         } else if (nextPhase === ERUPTION_PHASES.RECOVERY) {
           this.hud.showTraceFeedback(
             "RECOVERY: Basin pressure subsiding — steam barriers dissipating.",
