@@ -384,6 +384,65 @@ button:disabled {
   color: #fbbf24;
 }
 
+.phase-pill {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 0.08rem 0.4rem;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.14);
+  color: #bae6fd;
+}
+
+.phase-pill.building {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.15);
+  color: #fde68a;
+}
+
+.phase-pill.warning {
+  border-color: rgba(245, 158, 11, 0.8);
+  background: rgba(245, 158, 11, 0.25);
+  color: #fef08a;
+  animation: pulse 0.9s infinite ease-in-out;
+}
+
+.phase-pill.erupting {
+  border-color: rgba(239, 68, 68, 0.85);
+  background: rgba(239, 68, 68, 0.28);
+  color: #fecaca;
+  animation: pulse 0.55s infinite ease-in-out;
+}
+
+.phase-pill.recovery {
+  border-color: rgba(52, 211, 153, 0.5);
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+}
+
+.warning-timer {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.warning-timer.urgent {
+  color: #fca5a5;
+}
+
+.hud-widget.phase-warning {
+  border-color: rgba(245, 158, 11, 0.6);
+}
+
+.hud-widget.phase-erupting {
+  border-color: rgba(239, 68, 68, 0.8);
+  box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.3);
+}
+
 /* Main Stage */
 .stage {
   display: flex;

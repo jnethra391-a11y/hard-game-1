@@ -96,10 +96,14 @@
         </div>
       </div>
 
-      <div class="hud-widget hud-pressure">
+      <div class="hud-widget hud-pressure" id="pressureWidget">
         <div class="hud-label-row">
           <span class="hud-label">Eruption Pressure</span>
+          <span class="phase-pill calm" id="hudEruptionPhase">Calm</span>
+        </div>
+        <div class="hud-value-pair">
           <span class="hud-value-sm pressure-readout" id="hudPressureVal">0 kPa</span>
+          <span class="warning-timer" id="hudWarningTimer">Next: --s</span>
         </div>
         <div class="meter-track">
           <div class="meter-fill pressure-fill" id="pressureBar" style="width: 0%;"></div>

@@ -351,6 +351,7 @@
             state: CELL_STATES.UNCLAIMED,
             baseState: CELL_STATES.UNCLAIMED,
             steamBlockTimer: 0,
+            steamHazardTimer: 0,
           };
         })
       );
@@ -458,7 +459,10 @@
       const tile = this.getTile(col, row);
       if (!tile) return false;
       if (tile.state === CELL_STATES.GEYSER_ZONE) return false;
-      if (tile.state !== CELL_STATES.STEAM_BLOCKED) {
+      if (
+        tile.state !== CELL_STATES.STEAM_BLOCKED &&
+        !(tile.steamHazardTimer > 0 && tile.state === CELL_STATES.HAZARD_ZONE)
+      ) {
         tile.baseState = tile.state;
       }
       tile.state = CELL_STATES.STEAM_BLOCKED;
@@ -466,16 +470,47 @@
       return true;
     }
 
+    setTemporarySteamHazard(col, row, durationSeconds = 3.5) {
+      const tile = this.getTile(col, row);
+      if (!tile) return false;
+      if (
+        tile.state === CELL_STATES.GEYSER_ZONE ||
+        tile.state === CELL_STATES.SAFE_ZONE ||
+        tile.state === CELL_STATES.STEAM_BLOCKED
+      ) {
+        return false;
+      }
+      if (tile.state !== CELL_STATES.HAZARD_ZONE) {
+        tile.baseState = tile.state;
+      }
+      tile.state = CELL_STATES.HAZARD_ZONE;
+      tile.steamHazardTimer = Math.max(tile.steamHazardTimer, durationSeconds);
+      return true;
+    }
+
     tickTemporaryBlocks(dt) {
       for (let row = 0; row < this.rows; row++) {
         for (let col = 0; col < this.cols; col++) {
           const tile = this.tiles[row][col];
+          if (tile.steamHazardTimer > 0) {
+            tile.steamHazardTimer = Math.max(0, tile.steamHazardTimer - dt);
+          }
           if (tile.state === CELL_STATES.STEAM_BLOCKED && tile.steamBlockTimer > 0) {
             tile.steamBlockTimer -= dt;
             if (tile.steamBlockTimer <= 0) {
               tile.steamBlockTimer = 0;
-              tile.state = tile.baseState || CELL_STATES.UNCLAIMED;
+              tile.state =
+                tile.steamHazardTimer > 0
+                  ? CELL_STATES.HAZARD_ZONE
+                  : tile.baseState || CELL_STATES.UNCLAIMED;
             }
+          } else if (
+            tile.state === CELL_STATES.HAZARD_ZONE &&
+            tile.steamHazardTimer === 0 &&
+            tile.baseState &&
+            tile.baseState !== CELL_STATES.HAZARD_ZONE
+          ) {
+            tile.state = tile.baseState;
           }
         }
       }
@@ -806,12 +841,20 @@
         { col: 10, row: 6, name: "East Spout", pressure: 0.85, phase: 2.1 },
       ],
       eruptionConfig: {
-        cycleSeconds: 16,
-        warningSeconds: 3.5,
+        calmSeconds: 9.0,
+        buildingSeconds: 4.5,
+        warningSeconds: 4.0,
         eruptionSeconds: 2.5,
+        recoverySeconds: 3.0,
+        cycleSeconds: 23.0,
         basePressureKpa: 105,
         peakPressureKpa: 190,
         criticalThresholdKpa: 280,
+        blockedRoutes: [
+          { col: 8, row: 6 },
+          { col: 9, row: 6 },
+          { col: 11, row: 6 },
+        ],
       },
       hotSprings: [{ col: 4.2, row: 5.1, rx: 1.75, ry: 1.35, label: "Blue Pool" }],
       rocks: [
@@ -874,12 +917,21 @@
         { col: 11, row: 5, name: "East Cone", pressure: 1.15, phase: 3.1 },
       ],
       eruptionConfig: {
-        cycleSeconds: 14.5,
-        warningSeconds: 3.2,
-        eruptionSeconds: 2.5,
+        calmSeconds: 7.5,
+        buildingSeconds: 4.0,
+        warningSeconds: 3.5,
+        eruptionSeconds: 2.8,
+        recoverySeconds: 2.7,
+        cycleSeconds: 20.5,
         basePressureKpa: 122,
         peakPressureKpa: 215,
         criticalThresholdKpa: 285,
+        blockedRoutes: [
+          { col: 7, row: 3 },
+          { col: 7, row: 4 },
+          { col: 8, row: 6 },
+          { col: 8, row: 7 },
+        ],
       },
       hotSprings: [
         { col: 4.1, row: 5.2, rx: 2.0, ry: 1.65, label: "West Spring" },
@@ -947,12 +999,21 @@
         { col: 8, row: 9, name: "South Venturi", pressure: 1.05, phase: 4.2 },
       ],
       eruptionConfig: {
-        cycleSeconds: 13.5,
-        warningSeconds: 3.0,
-        eruptionSeconds: 2.8,
+        calmSeconds: 6.5,
+        buildingSeconds: 3.8,
+        warningSeconds: 3.2,
+        eruptionSeconds: 3.0,
+        recoverySeconds: 2.5,
+        cycleSeconds: 19.0,
         basePressureKpa: 136,
         peakPressureKpa: 235,
         criticalThresholdKpa: 290,
+        blockedRoutes: [
+          { col: 6, row: 4 },
+          { col: 7, row: 4 },
+          { col: 10, row: 7 },
+          { col: 11, row: 8 },
+        ],
       },
       hotSprings: [{ col: 11.8, row: 3.2, rx: 1.6, ry: 1.2, label: "Sulfur Pool" }],
       rocks: [
@@ -1020,12 +1081,21 @@
         { col: 9, row: 9, name: "Deep Throat", pressure: 1.15, phase: 3.6 },
       ],
       eruptionConfig: {
-        cycleSeconds: 12.5,
-        warningSeconds: 2.8,
-        eruptionSeconds: 2.8,
+        calmSeconds: 5.5,
+        buildingSeconds: 3.5,
+        warningSeconds: 3.0,
+        eruptionSeconds: 3.2,
+        recoverySeconds: 2.3,
+        cycleSeconds: 17.5,
         basePressureKpa: 148,
         peakPressureKpa: 248,
         criticalThresholdKpa: 295,
+        blockedRoutes: [
+          { col: 7, row: 4 },
+          { col: 8, row: 4 },
+          { col: 9, row: 7 },
+          { col: 10, row: 7 },
+        ],
       },
       hotSprings: [
         { col: 13.3, row: 3.1, rx: 1.9, ry: 1.35, label: "Basalt Spring" },
@@ -1105,12 +1175,23 @@
         { col: 14, row: 9, name: "Shoreline S", pressure: 0.95, phase: 4.1 },
       ],
       eruptionConfig: {
-        cycleSeconds: 11.8,
-        warningSeconds: 2.7,
-        eruptionSeconds: 3.0,
+        calmSeconds: 5.0,
+        buildingSeconds: 3.3,
+        warningSeconds: 2.8,
+        eruptionSeconds: 3.4,
+        recoverySeconds: 2.2,
+        cycleSeconds: 16.7,
         basePressureKpa: 162,
         peakPressureKpa: 262,
         criticalThresholdKpa: 300,
+        blockedRoutes: [
+          { col: 7, row: 6 },
+          { col: 8, row: 6 },
+          { col: 10, row: 6 },
+          { col: 11, row: 6 },
+          { col: 9, row: 4 },
+          { col: 9, row: 8 },
+        ],
       },
       hotSprings: [{ col: 9.0, row: 6.2, rx: 3.9, ry: 2.7, label: "Emerald Lagoon" }],
       rocks: [
@@ -1181,12 +1262,23 @@
         { col: 15, row: 9, name: "Sulfur Surge", pressure: 1.0, phase: 4.8 },
       ],
       eruptionConfig: {
-        cycleSeconds: 11.0,
-        warningSeconds: 2.5,
-        eruptionSeconds: 3.0,
+        calmSeconds: 4.5,
+        buildingSeconds: 3.2,
+        warningSeconds: 2.6,
+        eruptionSeconds: 3.5,
+        recoverySeconds: 2.2,
+        cycleSeconds: 16.0,
         basePressureKpa: 174,
         peakPressureKpa: 274,
         criticalThresholdKpa: 305,
+        blockedRoutes: [
+          { col: 6, row: 8 },
+          { col: 7, row: 8 },
+          { col: 9, row: 6 },
+          { col: 11, row: 6 },
+          { col: 14, row: 4 },
+          { col: 15, row: 4 },
+        ],
       },
       hotSprings: [
         { col: 4.5, row: 3.5, rx: 1.7, ry: 1.3, label: "Prism Pool" },
@@ -1260,12 +1352,23 @@
         { col: 10, row: 10, name: "Rim South", pressure: 1.2, phase: 5.0 },
       ],
       eruptionConfig: {
-        cycleSeconds: 10.2,
-        warningSeconds: 2.4,
-        eruptionSeconds: 2.9,
+        calmSeconds: 4.0,
+        buildingSeconds: 3.0,
+        warningSeconds: 2.5,
+        eruptionSeconds: 3.6,
+        recoverySeconds: 2.0,
+        cycleSeconds: 15.1,
         basePressureKpa: 185,
         peakPressureKpa: 282,
         criticalThresholdKpa: 312,
+        blockedRoutes: [
+          { col: 8, row: 7 },
+          { col: 9, row: 7 },
+          { col: 11, row: 7 },
+          { col: 12, row: 7 },
+          { col: 10, row: 5 },
+          { col: 10, row: 9 },
+        ],
       },
       hotSprings: [{ col: 10.0, row: 7.0, rx: 2.9, ry: 1.9, label: "Caldera Core" }],
       rocks: [
@@ -1337,12 +1440,23 @@
         { col: 16, row: 10, name: "SE Bore", pressure: 1.3, phase: 4.5 },
       ],
       eruptionConfig: {
-        cycleSeconds: 9.6,
-        warningSeconds: 2.2,
-        eruptionSeconds: 2.8,
+        calmSeconds: 3.6,
+        buildingSeconds: 2.8,
+        warningSeconds: 2.4,
+        eruptionSeconds: 3.8,
+        recoverySeconds: 1.9,
+        cycleSeconds: 14.5,
         basePressureKpa: 196,
         peakPressureKpa: 294,
         criticalThresholdKpa: 318,
+        blockedRoutes: [
+          { col: 11, row: 4 },
+          { col: 11, row: 6 },
+          { col: 11, row: 8 },
+          { col: 11, row: 10 },
+          { col: 6, row: 4 },
+          { col: 15, row: 10 },
+        ],
       },
       hotSprings: [
         { col: 15.2, row: 4.1, rx: 2.1, ry: 1.5, label: "NE Spring" },
@@ -1430,12 +1544,23 @@
         { col: 11, row: 7, name: "Central Core", pressure: 1.5, phase: 5.1 },
       ],
       eruptionConfig: {
-        cycleSeconds: 8.8,
-        warningSeconds: 2.1,
-        eruptionSeconds: 2.9,
+        calmSeconds: 3.2,
+        buildingSeconds: 2.6,
+        warningSeconds: 2.2,
+        eruptionSeconds: 4.0,
+        recoverySeconds: 1.8,
+        cycleSeconds: 13.8,
         basePressureKpa: 212,
         peakPressureKpa: 306,
         criticalThresholdKpa: 325,
+        blockedRoutes: [
+          { col: 8, row: 7 },
+          { col: 9, row: 7 },
+          { col: 13, row: 7 },
+          { col: 14, row: 7 },
+          { col: 11, row: 5 },
+          { col: 11, row: 9 },
+        ],
       },
       hotSprings: [
         { col: 11.0, row: 3.9, rx: 2.0, ry: 1.3, label: "Crown Pool" },
@@ -1521,12 +1646,25 @@
         { col: 12, row: 3, name: "Basalt Crown", pressure: 1.15, phase: 5.4 },
       ],
       eruptionConfig: {
-        cycleSeconds: 8.2,
+        calmSeconds: 2.8,
+        buildingSeconds: 2.5,
         warningSeconds: 2.0,
-        eruptionSeconds: 3.0,
+        eruptionSeconds: 4.2,
+        recoverySeconds: 1.7,
+        cycleSeconds: 13.2,
         basePressureKpa: 224,
         peakPressureKpa: 320,
         criticalThresholdKpa: 335,
+        blockedRoutes: [
+          { col: 10, row: 8 },
+          { col: 11, row: 8 },
+          { col: 13, row: 8 },
+          { col: 14, row: 8 },
+          { col: 6, row: 4 },
+          { col: 18, row: 4 },
+          { col: 6, row: 12 },
+          { col: 18, row: 12 },
+        ],
       },
       hotSprings: [
         { col: 12.0, row: 8.0, rx: 3.1, ry: 2.1, label: "Convergence Pool" },
@@ -1665,18 +1803,176 @@
           batteryB: bp.batteryConfig.initialB,
           maxBatteryB: bp.batteryConfig.maxB,
           selectedDashBattery: bp.dashConfig.defaultBattery || "B",
+          eruptionPhase: ERUPTION_PHASES.CALM,
+          phaseRemainingSeconds: bp.eruptionConfig.calmSeconds,
+          warningCountdownSeconds:
+            bp.eruptionConfig.calmSeconds +
+            bp.eruptionConfig.buildingSeconds +
+            bp.eruptionConfig.warningSeconds,
           eruptionPressure: bp.eruptionConfig.basePressureKpa,
           peakPressureObserved: bp.eruptionConfig.basePressureKpa,
           eruptionCount: 0,
           outcomeReason: "",
+        },
+        eruptionState: {
+          cycleTimer: 0,
+          phase: ERUPTION_PHASES.CALM,
+          eruptionTriggeredThisCycle: false,
         },
       };
     }
   }
 
   /* =========================================================================
-   * 6. Steam Particle & Cloud System
+   * 6. Geothermal Eruption Pressure & Steam Systems
    * ========================================================================= */
+  const ERUPTION_PHASES = Object.freeze({
+    CALM: "Calm",
+    BUILDING: "Pressure building",
+    WARNING: "Eruption warning",
+    ERUPTING: "Active eruption",
+    RECOVERY: "Recovery",
+  });
+
+  class EruptionSystem {
+    update(dt, levelState, playerRig, onPhaseEnter) {
+      if (!levelState) return;
+      const bp = levelState.blueprint;
+      const ec = bp.eruptionConfig;
+      const gp = levelState.gameplay;
+      const grid = levelState.grid;
+      const es = levelState.eruptionState;
+
+      es.cycleTimer += dt;
+      if (es.cycleTimer >= ec.cycleSeconds) {
+        es.cycleTimer -= ec.cycleSeconds;
+        es.eruptionTriggeredThisCycle = false;
+      }
+
+      const t = es.cycleTimer;
+      const calmEnd = ec.calmSeconds;
+      const buildEnd = calmEnd + ec.buildingSeconds;
+      const warnEnd = buildEnd + ec.warningSeconds;
+      const eruptEnd = warnEnd + ec.eruptionSeconds;
+
+      const prevPhase = es.phase;
+      let nextPhase = ERUPTION_PHASES.RECOVERY;
+      let phaseRemaining = Math.max(0, ec.cycleSeconds - t);
+      let warningCountdown = 0;
+      let targetPressure = ec.basePressureKpa;
+
+      if (t < calmEnd) {
+        nextPhase = ERUPTION_PHASES.CALM;
+        phaseRemaining = calmEnd - t;
+        warningCountdown = warnEnd - t;
+        targetPressure = ec.basePressureKpa + Math.sin(gp.elapsedSeconds * 1.4) * 4;
+      } else if (t < buildEnd) {
+        nextPhase = ERUPTION_PHASES.BUILDING;
+        phaseRemaining = buildEnd - t;
+        warningCountdown = warnEnd - t;
+        const progress = (t - calmEnd) / Math.max(0.1, ec.buildingSeconds);
+        targetPressure =
+          ec.basePressureKpa +
+          (ec.peakPressureKpa - ec.basePressureKpa) * (0.48 * progress) +
+          Math.sin(gp.elapsedSeconds * 2.1) * 5;
+      } else if (t < warnEnd) {
+        nextPhase = ERUPTION_PHASES.WARNING;
+        phaseRemaining = warnEnd - t;
+        warningCountdown = warnEnd - t;
+        const progress = (t - buildEnd) / Math.max(0.1, ec.warningSeconds);
+        targetPressure =
+          ec.basePressureKpa +
+          (ec.peakPressureKpa - ec.basePressureKpa) * (0.48 + 0.4 * progress) +
+          Math.sin(gp.elapsedSeconds * 5.0) * 8;
+      } else if (t < eruptEnd) {
+        nextPhase = ERUPTION_PHASES.ERUPTING;
+        phaseRemaining = eruptEnd - t;
+        warningCountdown = 0;
+        targetPressure =
+          ec.peakPressureKpa + Math.sin(gp.elapsedSeconds * 7.5) * 6;
+      } else {
+        nextPhase = ERUPTION_PHASES.RECOVERY;
+        phaseRemaining = Math.max(0, ec.cycleSeconds - t);
+        warningCountdown = ec.cycleSeconds - t + warnEnd;
+        const progress = (t - eruptEnd) / Math.max(0.1, ec.recoverySeconds);
+        targetPressure =
+          ec.peakPressureKpa -
+          (ec.peakPressureKpa - ec.basePressureKpa) * (0.35 + 0.65 * progress);
+      }
+
+      es.phase = nextPhase;
+      gp.eruptionPhase = nextPhase;
+      gp.phaseRemainingSeconds = phaseRemaining;
+      gp.warningCountdownSeconds = warningCountdown;
+      gp.eruptionPressure += (targetPressure - gp.eruptionPressure) * Math.min(1, dt * 4.5);
+      gp.peakPressureObserved = Math.max(gp.peakPressureObserved, gp.eruptionPressure);
+
+      // Sync individual geyser visuals with current basin eruption phase
+      for (const g of levelState.geysers) {
+        if (nextPhase === ERUPTION_PHASES.ERUPTING) {
+          g.state = "erupting";
+        } else if (nextPhase === ERUPTION_PHASES.WARNING) {
+          g.state = "warning";
+        } else {
+          g.state = "calm";
+        }
+      }
+
+      // On entering Active Eruption: block selected routes & create temporary steam hazards
+      if (nextPhase === ERUPTION_PHASES.ERUPTING && !es.eruptionTriggeredThisCycle) {
+        es.eruptionTriggeredThisCycle = true;
+        gp.eruptionCount++;
+
+        const blockDuration = ec.eruptionSeconds + ec.recoverySeconds * 0.35;
+        const hazardDuration = ec.eruptionSeconds + ec.recoverySeconds * 0.6;
+
+        // 1. Block configured grid routes (without trapping a rig standing directly on a cell)
+        for (const cell of ec.blockedRoutes || []) {
+          if (playerRig && playerRig.col === cell.col && playerRig.row === cell.row) {
+            grid.setTemporarySteamHazard(cell.col, cell.row, hazardDuration);
+          } else {
+            grid.setTemporarySteamBlock(cell.col, cell.row, blockDuration);
+          }
+        }
+
+        // 2. Create temporary steam hazard zones & adjacent steam blocks around geysers
+        const dirs = [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ];
+        for (const g of levelState.geysers) {
+          for (const [dc, dr] of dirs) {
+            const nc = g.col + dc;
+            const nr = g.row + dr;
+            if (playerRig && playerRig.col === nc && playerRig.row === nr) {
+              grid.setTemporarySteamHazard(nc, nr, hazardDuration);
+              continue;
+            }
+            const adjState = grid.getCellState(nc, nr);
+            if (adjState && adjState !== CELL_STATES.GEYSER_ZONE && adjState !== CELL_STATES.SAFE_ZONE) {
+              grid.setTemporarySteamBlock(nc, nr, ec.eruptionSeconds);
+            }
+          }
+          // Outer diagonal steam hazard ring
+          for (const [dc, dr] of [
+            [1, 1],
+            [-1, 1],
+            [1, -1],
+            [-1, -1],
+          ]) {
+            grid.setTemporarySteamHazard(g.col + dc, g.row + dr, hazardDuration);
+          }
+        }
+      }
+
+      if (prevPhase !== nextPhase && onPhaseEnter) {
+        onPhaseEnter(nextPhase, ec);
+      }
+    }
+  }
+
   class SteamSystem {
     constructor() {
       this.particles = [];
