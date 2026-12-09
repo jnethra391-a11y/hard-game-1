@@ -100,6 +100,17 @@
     },
   });
 
+  const CELL_STATES = Object.freeze({
+    UNCLAIMED: "Unclaimed",
+    PLAYER_TERRITORY: "Player territory",
+    SAFE_ZONE: "Safe zone",
+    HAZARD_ZONE: "Hazard zone",
+    GEYSER_ZONE: "Geyser zone",
+    STEAM_BLOCKED: "Temporary steam-blocked zone",
+  });
+
+  const CELL_STATE_LIST = Object.freeze(Object.values(CELL_STATES));
+
   const ENGINE_CONFIG = Object.freeze({
     tileSize: 54,
     tileAreaSqMeters: 2.5,
@@ -281,10 +292,35 @@
     return Math.abs(sum) * 0.5;
   }
 
-  class BasinGrid {
+  function isPointInPolygon(px, py, polygon) {
+    if (!polygon || polygon.length < 3) return false;
+    let inside = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const xi = polygon[i].col;
+      const yi = polygon[i].row;
+      const xj = polygon[j].col;
+      const yj = polygon[j].row;
+      const intersect =
+        yi > py !== yj > py &&
+        px < ((xj - xi) * (py - yi)) / (yj - yi || 1e-9) + xi;
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  /**
+   * Configurable, reusable square-cell territory & collision grid.
+   * Consistent coordinate system:
+   *   - Grid space:  integer (col, row) in [0..cols-1] x [0..rows-1]
+   *   - World space: pixels  (wx, wy) = (col * cellSize, row * cellSize)
+   */
+  class TerritoryGrid {
     constructor(gridConfig) {
       this.cols = gridConfig.cols;
       this.rows = gridConfig.rows;
+      this.cellSize = gridConfig.cellSize || ENGINE_CONFIG.tileSize;
+      this.cellAreaSqMeters =
+        gridConfig.cellAreaSqMeters || ENGINE_CONFIG.tileAreaSqMeters;
       this.tiles = [];
       this._generate(gridConfig.seed, gridConfig.patches || []);
     }
@@ -305,7 +341,17 @@
           } else if (n < 0.38) {
             type = "thin";
           }
-          return { x, y, type, variation: rng() };
+          return {
+            col: x,
+            row: y,
+            x,
+            y,
+            type,
+            variation: rng(),
+            state: CELL_STATES.UNCLAIMED,
+            baseState: CELL_STATES.UNCLAIMED,
+            steamBlockTimer: 0,
+          };
         })
       );
 
@@ -333,10 +379,51 @@
       }
     }
 
+    /* --- Coordinate Conversions --- */
+    isInBounds(col, row) {
+      return col >= 0 && row >= 0 && col < this.cols && row < this.rows;
+    }
+
+    worldToGrid(wx, wy) {
+      return {
+        col: Math.floor(wx / this.cellSize),
+        row: Math.floor(wy / this.cellSize),
+      };
+    }
+
+    gridToWorldOrigin(col, row) {
+      return {
+        x: col * this.cellSize,
+        y: row * this.cellSize,
+      };
+    }
+
+    gridToWorldCenter(col, row) {
+      return {
+        x: (col + 0.5) * this.cellSize,
+        y: (row + 0.5) * this.cellSize,
+      };
+    }
+
+    gridToWorldRect(col, row) {
+      return {
+        x: col * this.cellSize,
+        y: row * this.cellSize,
+        width: this.cellSize,
+        height: this.cellSize,
+      };
+    }
+
+    getWorldDimensions() {
+      return {
+        width: this.cols * this.cellSize,
+        height: this.rows * this.cellSize,
+      };
+    }
+
+    /* --- Cell Accessors & State Transitions --- */
     getTile(col, row) {
-      if (col < 0 || row < 0 || col >= this.cols || row >= this.rows) {
-        return null;
-      }
+      if (!this.isInBounds(col, row)) return null;
       return this.tiles[row][col];
     }
 
@@ -345,6 +432,304 @@
       if (tile && TERRAIN_TYPES[type]) {
         tile.type = type;
       }
+    }
+
+    getCellState(col, row) {
+      const tile = this.getTile(col, row);
+      return tile ? tile.state : null;
+    }
+
+    setCellState(col, row, nextState, { updateBase = true, steamDuration = 0 } = {}) {
+      const tile = this.getTile(col, row);
+      if (!tile || !CELL_STATE_LIST.includes(nextState)) return false;
+      tile.state = nextState;
+      if (updateBase && nextState !== CELL_STATES.STEAM_BLOCKED) {
+        tile.baseState = nextState;
+      }
+      if (nextState === CELL_STATES.STEAM_BLOCKED) {
+        tile.steamBlockTimer = Math.max(tile.steamBlockTimer, steamDuration);
+      } else {
+        tile.steamBlockTimer = 0;
+      }
+      return true;
+    }
+
+    setTemporarySteamBlock(col, row, durationSeconds = 3.0) {
+      const tile = this.getTile(col, row);
+      if (!tile) return false;
+      if (tile.state === CELL_STATES.GEYSER_ZONE) return false;
+      if (tile.state !== CELL_STATES.STEAM_BLOCKED) {
+        tile.baseState = tile.state;
+      }
+      tile.state = CELL_STATES.STEAM_BLOCKED;
+      tile.steamBlockTimer = Math.max(tile.steamBlockTimer, durationSeconds);
+      return true;
+    }
+
+    tickTemporaryBlocks(dt) {
+      for (let row = 0; row < this.rows; row++) {
+        for (let col = 0; col < this.cols; col++) {
+          const tile = this.tiles[row][col];
+          if (tile.state === CELL_STATES.STEAM_BLOCKED && tile.steamBlockTimer > 0) {
+            tile.steamBlockTimer -= dt;
+            if (tile.steamBlockTimer <= 0) {
+              tile.steamBlockTimer = 0;
+              tile.state = tile.baseState || CELL_STATES.UNCLAIMED;
+            }
+          }
+        }
+      }
+    }
+
+    initializeFromBlueprint(bp) {
+      // 1. Mark terrain-derived hazard zones (thin thermal crust)
+      for (let row = 0; row < this.rows; row++) {
+        for (let col = 0; col < this.cols; col++) {
+          const tile = this.tiles[row][col];
+          const initState =
+            tile.type === "thin" ? CELL_STATES.HAZARD_ZONE : CELL_STATES.UNCLAIMED;
+          tile.state = initState;
+          tile.baseState = initState;
+          tile.steamBlockTimer = 0;
+        }
+      }
+
+      // 2. Apply warning markers as Hazard zones
+      for (const w of bp.warnings || []) {
+        this.setCellState(w.col, w.row, CELL_STATES.HAZARD_ZONE);
+      }
+
+      // 3. Apply initial Player territory from starter boundary polygons
+      for (const b of bp.boundaries || []) {
+        for (let row = 0; row < this.rows; row++) {
+          for (let col = 0; col < this.cols; col++) {
+            if (isPointInPolygon(col + 0.5, row + 0.5, b.points)) {
+              const cur = this.getCellState(col, row);
+              if (cur === CELL_STATES.UNCLAIMED) {
+                this.setCellState(col, row, CELL_STATES.PLAYER_TERRITORY);
+              }
+            }
+          }
+        }
+      }
+
+      // 4. Mark planimeter machine pads as Safe zones
+      for (const rig of bp.rigs || []) {
+        this.setCellState(rig.col, rig.row, CELL_STATES.SAFE_ZONE);
+      }
+
+      // 5. Mark geyser vent cells as Geyser zones (higher priority than territory/hazard)
+      for (const g of bp.geyserLocations || []) {
+        if (this.getTile(g.col, g.row)?.type === "basalt") {
+          this.setTileType(g.col, g.row, "sinter");
+        }
+        this.setCellState(g.col, g.row, CELL_STATES.GEYSER_ZONE);
+      }
+
+      // 6. Seed high-intensity steam vents as initial Temporary steam-blocked zones
+      for (const v of bp.vents || []) {
+        if (v.intensity >= 0.88) {
+          this.setTemporarySteamBlock(v.col, v.row, 4.5);
+        }
+      }
+    }
+
+    /* --- Territory Area & Boundary Calculations --- */
+    countCellsByState(targetState) {
+      let count = 0;
+      for (let row = 0; row < this.rows; row++) {
+        for (let col = 0; col < this.cols; col++) {
+          if (this.tiles[row][col].state === targetState) {
+            count++;
+          }
+        }
+      }
+      return count;
+    }
+
+    getStateCounts() {
+      const counts = {};
+      for (const s of CELL_STATE_LIST) counts[s] = 0;
+      for (let row = 0; row < this.rows; row++) {
+        for (let col = 0; col < this.cols; col++) {
+          const st = this.tiles[row][col].state;
+          counts[st] = (counts[st] || 0) + 1;
+        }
+      }
+      return counts;
+    }
+
+    calculateTerritoryAreaSqMeters({ includeSafeZone = false } = {}) {
+      let cells = this.countCellsByState(CELL_STATES.PLAYER_TERRITORY);
+      if (includeSafeZone) {
+        cells += this.countCellsByState(CELL_STATES.SAFE_ZONE);
+      }
+      return cells * this.cellAreaSqMeters;
+    }
+
+    calculateTerritoryRatio(targetAreaSqMeters, options = {}) {
+      const area = this.calculateTerritoryAreaSqMeters(options);
+      return Math.max(0, Math.min(1, area / Math.max(1e-6, targetAreaSqMeters)));
+    }
+
+    /**
+     * Computes outer perimeter segments in world coordinates for all cells
+     * matching `targetState` (default: Player territory).
+     */
+    getBoundaryEdges(targetState = CELL_STATES.PLAYER_TERRITORY) {
+      const edges = [];
+      const cs = this.cellSize;
+      for (let row = 0; row < this.rows; row++) {
+        for (let col = 0; col < this.cols; col++) {
+          if (this.tiles[row][col].state !== targetState) continue;
+          const x = col * cs;
+          const y = row * cs;
+
+          if (this.getCellState(col, row - 1) !== targetState) {
+            edges.push({ x1: x, y1: y, x2: x + cs, y2: y, dir: "top" });
+          }
+          if (this.getCellState(col + 1, row) !== targetState) {
+            edges.push({ x1: x + cs, y1: y, x2: x + cs, y2: y + cs, dir: "right" });
+          }
+          if (this.getCellState(col, row + 1) !== targetState) {
+            edges.push({ x1: x + cs, y1: y + cs, x2: x, y2: y + cs, dir: "bottom" });
+          }
+          if (this.getCellState(col - 1, row) !== targetState) {
+            edges.push({ x1: x, y1: y + cs, x2: x, y2: y, dir: "left" });
+          }
+        }
+      }
+      return edges;
+    }
+
+    /* --- Accurate Grid Collision Detection --- */
+    collidesPoint(wx, wy, blockedStates = [], includeOutOfBounds = true) {
+      const { col, row } = this.worldToGrid(wx, wy);
+      if (!this.isInBounds(col, row)) {
+        return { hit: includeOutOfBounds, col, row, state: null, outOfBounds: true };
+      }
+      const state = this.tiles[row][col].state;
+      return {
+        hit: blockedStates.includes(state),
+        col,
+        row,
+        state,
+        outOfBounds: false,
+      };
+    }
+
+    collidesAABB(x, y, width, height, blockedStates = [], includeOutOfBounds = true) {
+      const eps = 1e-6;
+      const minCol = Math.floor(x / this.cellSize);
+      const maxCol = Math.floor((x + width - eps) / this.cellSize);
+      const minRow = Math.floor(y / this.cellSize);
+      const maxRow = Math.floor((y + height - eps) / this.cellSize);
+
+      for (let row = minRow; row <= maxRow; row++) {
+        for (let col = minCol; col <= maxCol; col++) {
+          if (!this.isInBounds(col, row)) {
+            if (includeOutOfBounds) {
+              return { hit: true, col, row, state: null, outOfBounds: true };
+            }
+            continue;
+          }
+          const state = this.tiles[row][col].state;
+          if (blockedStates.includes(state)) {
+            return { hit: true, col, row, state, outOfBounds: false };
+          }
+        }
+      }
+      return { hit: false, col: -1, row: -1, state: null, outOfBounds: false };
+    }
+
+    collidesCircle(cx, cy, radius, blockedStates = [], includeOutOfBounds = true) {
+      const cs = this.cellSize;
+      const minCol = Math.floor((cx - radius) / cs);
+      const maxCol = Math.floor((cx + radius) / cs);
+      const minRow = Math.floor((cy - radius) / cs);
+      const maxRow = Math.floor((cy + radius) / cs);
+      const rSq = radius * radius;
+
+      for (let row = minRow; row <= maxRow; row++) {
+        for (let col = minCol; col <= maxCol; col++) {
+          const rx = col * cs;
+          const ry = row * cs;
+          const closestX = Math.max(rx, Math.min(cx, rx + cs));
+          const closestY = Math.max(ry, Math.min(cy, ry + cs));
+          const dx = cx - closestX;
+          const dy = cy - closestY;
+          if (dx * dx + dy * dy >= rSq) continue;
+
+          if (!this.isInBounds(col, row)) {
+            if (includeOutOfBounds) {
+              return { hit: true, col, row, state: null, outOfBounds: true };
+            }
+            continue;
+          }
+          const state = this.tiles[row][col].state;
+          if (blockedStates.includes(state)) {
+            return { hit: true, col, row, state, outOfBounds: false };
+          }
+        }
+      }
+      return { hit: false, col: -1, row: -1, state: null, outOfBounds: false };
+    }
+
+    /**
+     * Exact Amanatides-Woo grid traversal for line segments in world space.
+     */
+    collidesSegment(x1, y1, x2, y2, blockedStates = [], includeOutOfBounds = true) {
+      const cs = this.cellSize;
+      let col = Math.floor(x1 / cs);
+      let row = Math.floor(y1 / cs);
+      const endCol = Math.floor(x2 / cs);
+      const endRow = Math.floor(y2 / cs);
+
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0;
+      const stepY = dy > 0 ? 1 : dy < 0 ? -1 : 0;
+
+      const tDeltaX = stepX !== 0 ? Math.abs(cs / dx) : Infinity;
+      const tDeltaY = stepY !== 0 ? Math.abs(cs / dy) : Infinity;
+
+      let tMaxX =
+        stepX > 0
+          ? ((col + 1) * cs - x1) / dx
+          : stepX < 0
+          ? (col * cs - x1) / dx
+          : Infinity;
+      let tMaxY =
+        stepY > 0
+          ? ((row + 1) * cs - y1) / dy
+          : stepY < 0
+          ? (row * cs - y1) / dy
+          : Infinity;
+
+      const maxSteps = this.cols + this.rows + 16;
+      for (let i = 0; i <= maxSteps; i++) {
+        if (!this.isInBounds(col, row)) {
+          if (includeOutOfBounds) {
+            return { hit: true, col, row, state: null, outOfBounds: true };
+          }
+        } else {
+          const state = this.tiles[row][col].state;
+          if (blockedStates.includes(state)) {
+            return { hit: true, col, row, state, outOfBounds: false };
+          }
+        }
+
+        if (col === endCol && row === endRow) break;
+
+        if (tMaxX < tMaxY) {
+          tMaxX += tDeltaX;
+          col += stepX;
+        } else {
+          tMaxY += tDeltaY;
+          row += stepY;
+        }
+      }
+      return { hit: false, col: -1, row: -1, state: null, outOfBounds: false };
     }
   }
 
@@ -1178,23 +1563,16 @@
 
     instantiateLevel(index) {
       const bp = this.getByIndex(index);
-      const grid = new BasinGrid(bp.gridConfig);
-
-      for (const g of bp.geyserLocations) {
-        const tile = grid.getTile(g.col, g.row);
-        if (tile && tile.type === "basalt") {
-          grid.setTileType(g.col, g.row, "sinter");
-        }
-      }
+      const grid = new TerritoryGrid(bp.gridConfig);
+      grid.initializeFromBlueprint(bp);
 
       const boundaries = bp.boundaries.map((b) => ({
         ...b,
         points: b.points.map((p) => ({ ...p })),
       }));
 
-      const capturedArea = boundaries.reduce((sum, b) => {
-        return sum + computePolygonAreaGrid(b.points) * ENGINE_CONFIG.tileAreaSqMeters;
-      }, 0);
+      // Calculate initial captured territory directly from grid cells
+      const capturedArea = grid.calculateTerritoryAreaSqMeters();
 
       const rng = createSeededRng(bp.gridConfig.seed + 77);
       const steamClouds = Array.from({ length: 6 }, () => ({
@@ -1256,7 +1634,7 @@
 
     update(dt, levelState, elapsed) {
       if (!levelState) return;
-      const ts = ENGINE_CONFIG.tileSize;
+      const ts = levelState.grid.cellSize;
       const worldW = levelState.grid.cols * ts;
       const worldH = levelState.grid.rows * ts;
 
@@ -1350,9 +1728,9 @@
       this.userAdjusted = false;
     }
 
-    fitToGrid(cols, rows, viewWidth, viewHeight) {
-      const worldW = cols * ENGINE_CONFIG.tileSize;
-      const worldH = rows * ENGINE_CONFIG.tileSize;
+    fitToGrid(cols, rows, viewWidth, viewHeight, cellSize = ENGINE_CONFIG.tileSize) {
+      const worldW = cols * cellSize;
+      const worldH = rows * cellSize;
       const padding = 56;
       const availW = Math.max(120, viewWidth - padding);
       const availH = Math.max(120, viewHeight - padding);
@@ -1367,9 +1745,9 @@
       this.y = Math.round((viewHeight - worldH * this.zoom) / 2);
     }
 
-    realignOnResize(oldW, oldH, newW, newH, cols, rows) {
+    realignOnResize(oldW, oldH, newW, newH, cols, rows, cellSize = ENGINE_CONFIG.tileSize) {
       if (!this.userAdjusted || oldW <= 0 || oldH <= 0) {
-        this.fitToGrid(cols, rows, newW, newH);
+        this.fitToGrid(cols, rows, newW, newH, cellSize);
         return;
       }
       const centerWorldX = (oldW / 2 - this.x) / this.zoom;
@@ -1436,7 +1814,7 @@
       ctx.translate(camera.x, camera.y);
       ctx.scale(camera.zoom, camera.zoom);
 
-      const ts = ENGINE_CONFIG.tileSize;
+      const ts = level.grid.cellSize;
       const worldW = level.grid.cols * ts;
       const worldH = level.grid.rows * ts;
 
@@ -1444,6 +1822,7 @@
       ctx.fillRect(10, 12, worldW, worldH);
 
       this._drawTerrain(ctx, level.grid, ts, animTime);
+      this._drawCellStates(ctx, level.grid, ts, animTime);
       this._drawHotSprings(ctx, level.hotSprings, ts, animTime);
 
       if (options.showGrid) {
@@ -1453,6 +1832,7 @@
         this._drawTileHover(ctx, hoverTile, ts);
       }
       if (options.showBoundaries) {
+        this._drawGridTerritoryBoundaries(ctx, level.grid, animTime);
         this._drawBoundaries(ctx, level.boundaries, ts, animTime);
       }
 
@@ -1579,6 +1959,88 @@
       ctx.strokeStyle = "#38bdf8";
       ctx.lineWidth = 2;
       ctx.strokeRect(x + 1, y + 1, ts - 2, ts - 2);
+    }
+
+    _drawCellStates(ctx, grid, ts, elapsed) {
+      for (let row = 0; row < grid.rows; row++) {
+        for (let col = 0; col < grid.cols; col++) {
+          const tile = grid.tiles[row][col];
+          if (tile.state === CELL_STATES.UNCLAIMED) continue;
+          const x = col * ts;
+          const y = row * ts;
+
+          ctx.save();
+          if (tile.state === CELL_STATES.PLAYER_TERRITORY) {
+            ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+            ctx.fillRect(x, y, ts, ts);
+          } else if (tile.state === CELL_STATES.SAFE_ZONE) {
+            ctx.fillStyle = "rgba(52, 211, 153, 0.14)";
+            ctx.fillRect(x + 2, y + 2, ts - 4, ts - 4);
+            ctx.strokeStyle = "rgba(52, 211, 153, 0.55)";
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(x + 3, y + 3, ts - 6, ts - 6);
+          } else if (tile.state === CELL_STATES.HAZARD_ZONE) {
+            ctx.fillStyle = "rgba(239, 68, 68, 0.12)";
+            ctx.fillRect(x + 1, y + 1, ts - 2, ts - 2);
+            ctx.strokeStyle = "rgba(248, 113, 113, 0.25)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(x + 6, y + ts - 6);
+            ctx.lineTo(x + ts - 6, y + 6);
+            ctx.stroke();
+          } else if (tile.state === CELL_STATES.GEYSER_ZONE) {
+            const pulse = 0.2 + 0.1 * Math.sin(elapsed * 2.2 + col + row);
+            ctx.fillStyle = `rgba(14, 165, 233, ${pulse.toFixed(3)})`;
+            ctx.fillRect(x + 1, y + 1, ts - 2, ts - 2);
+            ctx.strokeStyle = "rgba(125, 211, 252, 0.65)";
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([4, 3]);
+            ctx.strokeRect(x + 2, y + 2, ts - 4, ts - 4);
+            ctx.setLineDash([]);
+          } else if (tile.state === CELL_STATES.STEAM_BLOCKED) {
+            const mist = 0.22 + 0.08 * Math.sin(elapsed * 3.0 + col * 0.7 + row);
+            ctx.fillStyle = `rgba(226, 232, 240, ${mist.toFixed(3)})`;
+            ctx.fillRect(x + 1, y + 1, ts - 2, ts - 2);
+            ctx.strokeStyle = "rgba(248, 250, 252, 0.45)";
+            ctx.lineWidth = 1.25;
+            ctx.setLineDash([3, 4]);
+            ctx.strokeRect(x + 3, y + 3, ts - 6, ts - 6);
+            ctx.setLineDash([]);
+          }
+          ctx.restore();
+        }
+      }
+    }
+
+    _drawGridTerritoryBoundaries(ctx, grid, elapsed) {
+      const edges = grid.getBoundaryEdges(CELL_STATES.PLAYER_TERRITORY);
+      if (edges.length === 0) return;
+
+      ctx.save();
+      // Outer glow
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      for (const e of edges) {
+        ctx.moveTo(e.x1, e.y1);
+        ctx.lineTo(e.x2, e.y2);
+      }
+      ctx.stroke();
+
+      // Crisp animated perimeter line
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([7, 4]);
+      ctx.lineDashOffset = -elapsed * 16;
+      ctx.beginPath();
+      for (const e of edges) {
+        ctx.moveTo(e.x1, e.y1);
+        ctx.lineTo(e.x2, e.y2);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
     }
 
     _drawBoundaries(ctx, boundaries, ts, elapsed) {
@@ -1928,6 +2390,7 @@
         hudEruptionCount: document.getElementById("hudEruptionCount"),
         hoverTileText: document.getElementById("hoverTileText"),
         hoverTerrainText: document.getElementById("hoverTerrainText"),
+        hoverCellStateText: document.getElementById("hoverCellStateText"),
         sectorCodePill: document.getElementById("sectorCodePill"),
         levelTitle: document.getElementById("levelTitle"),
         levelDescription: document.getElementById("levelDescription"),
@@ -2213,11 +2676,13 @@
       if (!tile) {
         this.el.hoverTileText.textContent = "--,--";
         this.el.hoverTerrainText.textContent = "Outside Grid";
+        this.el.hoverCellStateText.textContent = "--";
         return;
       }
       const spec = TERRAIN_TYPES[tile.type];
       this.el.hoverTileText.textContent = `${tile.x},${tile.y}`;
       this.el.hoverTerrainText.textContent = spec ? spec.label : tile.type;
+      this.el.hoverCellStateText.textContent = tile.state;
     }
   }
 
@@ -2392,8 +2857,29 @@
         this.levelState.grid.cols,
         this.levelState.grid.rows,
         this.renderer.width,
-        this.renderer.height
+        this.renderer.height,
+        this.levelState.grid.cellSize
       );
+    }
+
+    calculateTerritoryArea(options = {}) {
+      if (!this.levelState) return 0;
+      return this.levelState.grid.calculateTerritoryAreaSqMeters(options);
+    }
+
+    claimGridCell(col, row) {
+      if (!this.levelState) return false;
+      const grid = this.levelState.grid;
+      const cur = grid.getCellState(col, row);
+      if (!cur || cur === CELL_STATES.GEYSER_ZONE || cur === CELL_STATES.STEAM_BLOCKED) {
+        return false;
+      }
+      const changed = grid.setCellState(col, row, CELL_STATES.PLAYER_TERRITORY);
+      if (changed) {
+        this.levelState.gameplay.capturedArea = grid.calculateTerritoryAreaSqMeters();
+        this.hud.updateLiveGameplayHUD(this.levelState);
+      }
+      return changed;
     }
 
     _bindResizeEvents() {
@@ -2406,7 +2892,8 @@
             width,
             height,
             this.levelState.grid.cols,
-            this.levelState.grid.rows
+            this.levelState.grid.rows,
+            this.levelState.grid.cellSize
           );
         }
       };
@@ -2470,8 +2957,7 @@
           this.levelState
         ) {
           const world = this.camera.screenToWorld(sx, sy);
-          const col = Math.floor(world.x / ENGINE_CONFIG.tileSize);
-          const row = Math.floor(world.y / ENGINE_CONFIG.tileSize);
+          const { col, row } = this.levelState.grid.worldToGrid(world.x, world.y);
           const tile = this.levelState.grid.getTile(col, row);
           this.hoverTile = tile ? { col, row } : null;
           this.hud.updateHover(tile);
@@ -2503,10 +2989,12 @@
       if (!this.levelState) return;
       const bp = this.levelState.blueprint;
       const gp = this.levelState.gameplay;
+      const grid = this.levelState.grid;
       const ec = bp.eruptionConfig;
       const bc = bp.batteryConfig;
 
       gp.elapsedSeconds += dt;
+      grid.tickTemporaryBlocks(dt);
 
       // Update per-geyser eruption state machine
       let activeEruptions = 0;
@@ -2526,6 +3014,25 @@
           if (!g.hasCountedCurrentEruption) {
             g.hasCountedCurrentEruption = true;
             gp.eruptionCount++;
+            // Temporarily steam-block orthogonal adjacent cells during eruption surge
+            const dirs = [
+              [1, 0],
+              [-1, 0],
+              [0, 1],
+              [0, -1],
+            ];
+            for (const [dc, dr] of dirs) {
+              const nc = g.col + dc;
+              const nr = g.row + dr;
+              const adjState = grid.getCellState(nc, nr);
+              if (
+                adjState &&
+                adjState !== CELL_STATES.GEYSER_ZONE &&
+                adjState !== CELL_STATES.SAFE_ZONE
+              ) {
+                grid.setTemporarySteamBlock(nc, nr, ec.eruptionSeconds);
+              }
+            }
           }
         } else if (g.cycleTimer >= warnStart) {
           g.state = "warning";
@@ -2534,6 +3041,16 @@
           g.state = "calm";
         }
       }
+
+      // Periodically pulse active high-intensity steam vents as temporary steam-blocked zones
+      for (const v of this.levelState.vents) {
+        if (v.intensity >= 0.88 && Math.sin(gp.elapsedSeconds * 0.8 + v.col) > 0.4) {
+          grid.setTemporarySteamBlock(v.col, v.row, 1.5);
+        }
+      }
+
+      // Sync captured territory directly from grid cells
+      gp.capturedArea = grid.calculateTerritoryAreaSqMeters();
 
       // Compute eruption pressure from baseline + eruption surges
       const surgeRatio =
@@ -2608,6 +3125,8 @@
     const engine = new GameEngine();
     window.GeyserPlanimeter = engine;
     window.GAME_STATES = GAME_STATES;
+    window.CELL_STATES = CELL_STATES;
+    window.TerritoryGrid = TerritoryGrid;
     engine.init();
   });
 })();

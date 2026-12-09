@@ -675,12 +675,20 @@ button:disabled {
 }
 
 .swatch,
-.tile-swatch {
+.tile-swatch,
+.cell-swatch {
   width: 14px;
   height: 14px;
   border-radius: 3px;
   flex-shrink: 0;
 }
+
+.cell-swatch.unclaimed { background: #1e293b; border: 1px solid #475569; }
+.cell-swatch.player { background: rgba(56, 189, 248, 0.35); border: 1.5px solid #38bdf8; }
+.cell-swatch.safe { background: rgba(52, 211, 153, 0.28); border: 1.5px solid #34d399; }
+.cell-swatch.hazard { background: rgba(239, 68, 68, 0.28); border: 1.5px solid #ef4444; }
+.cell-swatch.geyser-zone { background: rgba(14, 165, 233, 0.42); border: 1.5px dashed #7dd3fc; }
+.cell-swatch.steam-blocked { background: rgba(226, 232, 240, 0.38); border: 1.5px dotted #f8fafc; }
 
 .swatch.geyser {
   border-radius: 50%;

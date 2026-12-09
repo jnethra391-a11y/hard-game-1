@@ -116,6 +116,8 @@
           Tile: <strong id="hoverTileText">--,--</strong>
           <span class="divider">|</span>
           Terrain: <strong id="hoverTerrainText">Outside Grid</strong>
+          <span class="divider">|</span>
+          Zone: <strong id="hoverCellStateText">--</strong>
         </div>
 
         <div class="viewport-badge bottom-right">
@@ -278,6 +280,18 @@
             <li><span class="swatch rig"></span>Planimeter Machine</li>
             <li><span class="swatch boundary"></span>Territory Boundary Loop</li>
             <li><span class="swatch warning"></span>Geothermal Warning Marker</li>
+          </ul>
+          <hr class="panel-divider" />
+          <div class="card-header">
+            <h2>Grid Cell States</h2>
+          </div>
+          <ul class="legend-list cell-state-legend">
+            <li><span class="cell-swatch unclaimed"></span>Unclaimed</li>
+            <li><span class="cell-swatch player"></span>Player Territory</li>
+            <li><span class="cell-swatch safe"></span>Safe Zone</li>
+            <li><span class="cell-swatch hazard"></span>Hazard Zone</li>
+            <li><span class="cell-swatch geyser-zone"></span>Geyser Zone</li>
+            <li><span class="cell-swatch steam-blocked"></span>Temporary Steam-Blocked</li>
           </ul>
           <hr class="panel-divider" />
           <ul class="legend-list terrain-legend">
