@@ -1,20 +1,21 @@
 /**
- * Geyser Planimeter — Core Engine & Rendering Architecture
- * -------------------------------------------------------
- * Modular 2D HTML5 Canvas foundation supporting:
- *  - Grid-based geothermal basin terrain
- *  - Geysers, steam vents, planimeter rigs, and territory boundaries
- *  - 10 modular level blueprints
- *  - Camera pan/zoom, HiDPI rendering, sprite/audio registries, and HUD bindings
- *
- * Note: Full strategy gameplay mechanics are intentionally deferred.
+ * Geyser Planimeter — 2D Canvas Environment & Strategy HUD
+ * ---------------------------------------------------------
+ * Renders a responsive geothermal geyser basin featuring:
+ *  - Grid-based terrain (silica sinter, basalt, sulfur crust, thin crust)
+ *  - Geothermal rocks & hot springs
+ *  - Geyser vents & drifting volumetric steam clouds
+ *  - Territory boundaries with captured area calculation (m²)
+ *  - Planimeter machines & geothermal warning markers
+ *  - HUD telemetry (Level, Captured Territory, Target Area, Battery A/B, Pressure)
+ *  - Modular 10-level architecture (complete gameplay deferred)
  */
 
 (() => {
   "use strict";
 
   /* =========================================================================
-   * 1. Configuration & Terrain Definitions
+   * 1. Engine Constants & Terrain Palette
    * ========================================================================= */
   const TERRAIN_TYPES = Object.freeze({
     sinter: {
@@ -27,42 +28,44 @@
     basalt: {
       id: "basalt",
       label: "Fractured Basalt",
-      fill: "#1b222c",
-      altFill: "#202833",
-      stroke: "#2b3544",
+      fill: "#1a2029",
+      altFill: "#1f2732",
+      stroke: "#2c3645",
     },
     sulfur: {
       id: "sulfur",
       label: "Sulfur Crust",
-      fill: "#4b4323",
-      altFill: "#544b27",
-      stroke: "#6b5f31",
+      fill: "#4b4222",
+      altFill: "#554b27",
+      stroke: "#6f6231",
     },
     pool: {
       id: "pool",
-      label: "Mineral Pool",
-      fill: "#144d66",
-      altFill: "#185a77",
-      stroke: "#23789c",
+      label: "Mineral Basin",
+      fill: "#154961",
+      altFill: "#195672",
+      stroke: "#237396",
     },
     thin: {
       id: "thin",
       label: "Thin Thermal Crust",
-      fill: "#432a26",
-      altFill: "#4d302c",
-      stroke: "#693c35",
+      fill: "#432824",
+      altFill: "#4d2f2a",
+      stroke: "#6f3e36",
     },
   });
 
   const ENGINE_CONFIG = Object.freeze({
-    tileSize: 52,
+    tileSize: 54,
+    tileAreaSqMeters: 2.5, // Each grid cell = 2.5 m²
     minZoom: 0.45,
-    maxZoom: 2.5,
-    maxParticles: 240,
+    maxZoom: 2.6,
+    maxParticles: 280,
+    maxPressureKpa: 320,
   });
 
   /* =========================================================================
-   * 2. Asset Manager (Loads sprites/ safely with procedural fallbacks)
+   * 2. Asset Manager (Loads SVG sprites/ safely with Canvas fallbacks)
    * ========================================================================= */
   class AssetManager {
     constructor() {
@@ -71,13 +74,16 @@
         geyser: "sprites/geyser.svg",
         steamVent: "sprites/steam-vent.svg",
         planimeterRig: "sprites/planimeter-rig.svg",
+        warningMarker: "sprites/warning-marker.svg",
+        geothermalRock: "sprites/geothermal-rock.svg",
       };
     }
 
     loadAll() {
-      const entries = Object.entries(this.manifest);
       return Promise.all(
-        entries.map(([key, src]) => this._loadImage(key, src))
+        Object.entries(this.manifest).map(([key, src]) =>
+          this._loadImage(key, src)
+        )
       );
     }
 
@@ -88,10 +94,7 @@
           this.sprites.set(key, img);
           resolve({ key, ok: true });
         };
-        img.onerror = () => {
-          // Graceful fallback: procedural Canvas drawing handles missing images
-          resolve({ key, ok: false });
-        };
+        img.onerror = () => resolve({ key, ok: false });
         img.src = src;
       });
     }
@@ -102,7 +105,7 @@
   }
 
   /* =========================================================================
-   * 3. Audio System (Web Audio API Stub for audio/ soundbank)
+   * 3. Audio System (Web Audio API Stub)
    * ========================================================================= */
   class AudioSystem {
     constructor() {
@@ -139,10 +142,9 @@
       this.ambientGain.gain.value = 0;
       this.ambientGain.connect(this.ctx.destination);
 
-      // Subtle low geothermal rumble drone
       this.ambientOsc = this.ctx.createOscillator();
       this.ambientOsc.type = "triangle";
-      this.ambientOsc.frequency.value = 54;
+      this.ambientOsc.frequency.value = 52;
       this.ambientOsc.connect(this.ambientGain);
       this.ambientOsc.start();
     }
@@ -154,7 +156,7 @@
       this.ambientGain.gain.setTargetAtTime(active ? 0.025 : 0, now, 0.12);
     }
 
-    playPing(freq = 640) {
+    playPing(freq = 620) {
       if (this.muted || !this.ctx) return;
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
@@ -171,7 +173,7 @@
   }
 
   /* =========================================================================
-   * 4. Deterministic Seeded RNG & Terrain Grid
+   * 4. Geometry & Seeded Terrain Grid
    * ========================================================================= */
   function createSeededRng(seed) {
     let state = seed >>> 0;
@@ -181,28 +183,39 @@
     };
   }
 
+  function computePolygonAreaGrid(points) {
+    if (!points || points.length < 3) return 0;
+    let sum = 0;
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i];
+      const b = points[(i + 1) % points.length];
+      sum += a.col * b.row - b.col * a.row;
+    }
+    return Math.abs(sum) * 0.5;
+  }
+
   class BasinGrid {
-    constructor(cols, rows, seed, features = []) {
+    constructor(cols, rows, seed, patches = []) {
       this.cols = cols;
       this.rows = rows;
       this.tiles = [];
-      this._generate(seed, features);
+      this._generate(seed, patches);
     }
 
-    _generate(seed, features) {
+    _generate(seed, patches) {
       const rng = createSeededRng(seed);
       this.tiles = Array.from({ length: this.rows }, (_, y) =>
         Array.from({ length: this.cols }, (_, x) => {
           const edgeDist = Math.min(x, y, this.cols - 1 - x, this.rows - 1 - y);
           const n = rng();
           let type = "sinter";
-          if (edgeDist === 0 && n < 0.7) {
+          if (edgeDist === 0 && n < 0.72) {
             type = "basalt";
           } else if (n < 0.18) {
             type = "basalt";
-          } else if (n < 0.3) {
+          } else if (n < 0.31) {
             type = "sulfur";
-          } else if (n < 0.37) {
+          } else if (n < 0.38) {
             type = "thin";
           }
           return {
@@ -210,12 +223,12 @@
             y,
             type,
             variation: rng(),
+            grainAngle: rng() * Math.PI * 2,
           };
         })
       );
 
-      // Apply curated terrain patches from the level blueprint
-      for (const patch of features) {
+      for (const patch of patches) {
         this._paintPatch(patch);
       }
     }
@@ -255,7 +268,7 @@
   }
 
   /* =========================================================================
-   * 5. Modular 10-Level Registry
+   * 5. Modular 10-Level Blueprints
    * ========================================================================= */
   const LEVEL_BLUEPRINTS = [
     {
@@ -263,13 +276,26 @@
       code: "SEC-01",
       name: "Upper Sinter Terrace",
       description:
-        "A stable silica terrace with gentle thermal activity. Ideal for calibrating initial planimeter boundary loops.",
+        "A stable silica terrace with gentle thermal springs and starter planimeter anchors.",
       cols: 14,
       rows: 10,
       seed: 1041,
+      targetArea: 85.0,
+      batteryA: 94,
+      batteryB: 88,
+      basePressure: 118,
       patches: [
-        { shape: "ellipse", type: "pool", cx: 4, cy: 5, rx: 1.8, ry: 1.4 },
+        { shape: "ellipse", type: "pool", cx: 4, cy: 5, rx: 1.9, ry: 1.5 },
         { shape: "ellipse", type: "sulfur", cx: 10, cy: 3, rx: 2.1, ry: 1.5 },
+      ],
+      hotSprings: [
+        { col: 4.2, row: 5.1, rx: 1.75, ry: 1.35, label: "Blue Pool" },
+      ],
+      rocks: [
+        { col: 1.5, row: 1.6, scale: 0.95, rot: 0.3 },
+        { col: 11.4, row: 2.3, scale: 1.1, rot: 1.2 },
+        { col: 12.2, row: 8.1, scale: 0.85, rot: 2.4 },
+        { col: 1.4, row: 8.5, scale: 0.9, rot: -0.6 },
       ],
       geysers: [
         { col: 4, row: 5, name: "Old Beacon", pressure: 1.0, phase: 0.2 },
@@ -281,8 +307,12 @@
         { col: 11, row: 7, intensity: 0.65 },
       ],
       rigs: [
-        { col: 2, row: 7, label: "RIG-A1", angle: -0.4 },
-        { col: 7, row: 5, label: "RIG-B2", angle: 0.6 },
+        { col: 2, row: 7, label: "RIG-A1", angle: -0.4, battery: "A" },
+        { col: 7, row: 5, label: "RIG-B2", angle: 0.6, battery: "B" },
+      ],
+      warnings: [
+        { col: 9, row: 6, severity: "amber", label: "VENT ZONE" },
+        { col: 5, row: 4, severity: "red", label: "BOIL" },
       ],
       boundaries: [
         {
@@ -302,14 +332,28 @@
       code: "SEC-02",
       name: "Twin Cone Basin",
       description:
-        "Two mineral pools separated by a fractured basalt ridge. Planimeter rigs anchor across opposing terraces.",
+        "Two mineral hot springs separated by a fractured basalt ridge with opposing planimeter rigs.",
       cols: 16,
       rows: 11,
       seed: 2089,
+      targetArea: 110.0,
+      batteryA: 90,
+      batteryB: 82,
+      basePressure: 142,
       patches: [
-        { shape: "ellipse", type: "pool", cx: 4, cy: 5, rx: 2.2, ry: 2.0 },
-        { shape: "ellipse", type: "pool", cx: 11, cy: 5, rx: 2.2, ry: 2.0 },
+        { shape: "ellipse", type: "pool", cx: 4, cy: 5, rx: 2.2, ry: 1.9 },
+        { shape: "ellipse", type: "pool", cx: 11, cy: 5, rx: 2.2, ry: 1.9 },
         { shape: "rect", type: "basalt", x1: 7, y1: 1, x2: 8, y2: 9 },
+      ],
+      hotSprings: [
+        { col: 4.1, row: 5.2, rx: 2.0, ry: 1.65, label: "West Spring" },
+        { col: 11.4, row: 5.3, rx: 2.0, ry: 1.6, label: "East Spring" },
+      ],
+      rocks: [
+        { col: 7.5, row: 1.4, scale: 1.15, rot: 0.2 },
+        { col: 7.6, row: 4.1, scale: 1.0, rot: 1.7 },
+        { col: 7.4, row: 7.4, scale: 1.05, rot: -0.9 },
+        { col: 14.3, row: 9.2, scale: 0.9, rot: 2.2 },
       ],
       geysers: [
         { col: 4, row: 5, name: "West Cone", pressure: 1.1, phase: 0.5 },
@@ -322,9 +366,13 @@
         { col: 13, row: 2, intensity: 0.75 },
       ],
       rigs: [
-        { col: 2, row: 2, label: "RIG-A1", angle: 0.3 },
-        { col: 7, row: 5, label: "RIG-C1", angle: 1.2 },
-        { col: 13, row: 8, label: "RIG-B2", angle: -0.9 },
+        { col: 2, row: 2, label: "RIG-A1", angle: 0.3, battery: "A" },
+        { col: 7, row: 5, label: "RIG-C1", angle: 1.2, battery: "A" },
+        { col: 13, row: 8, label: "RIG-B2", angle: -0.9, battery: "B" },
+      ],
+      warnings: [
+        { col: 7, row: 3, severity: "amber", label: "STEAM" },
+        { col: 11, row: 4, severity: "red", label: "PRESSURE" },
       ],
       boundaries: [
         {
@@ -344,13 +392,26 @@
       code: "SEC-03",
       name: "Sulfur Fumarole Field",
       description:
-        "Dense sulfur crusts release continuous steam plumes across the northern shelf, obscuring survey sightlines.",
+        "Dense sulfur crusts release thick steam clouds across the northern shelf and unstable thin crust.",
       cols: 16,
       rows: 12,
       seed: 3117,
+      targetArea: 135.0,
+      batteryA: 84,
+      batteryB: 79,
+      basePressure: 164,
       patches: [
         { shape: "ellipse", type: "sulfur", cx: 8, cy: 5, rx: 5.5, ry: 3.2 },
         { shape: "ellipse", type: "thin", cx: 5, cy: 8, rx: 2.2, ry: 1.6 },
+      ],
+      hotSprings: [
+        { col: 11.8, row: 3.2, rx: 1.6, ry: 1.2, label: "Sulfur Pool" },
+      ],
+      rocks: [
+        { col: 1.8, row: 2.1, scale: 1.0, rot: 0.5 },
+        { col: 14.2, row: 2.0, scale: 1.15, rot: 1.9 },
+        { col: 3.1, row: 10.2, scale: 0.9, rot: -0.4 },
+        { col: 10.2, row: 10.4, scale: 1.05, rot: 2.7 },
       ],
       geysers: [
         { col: 5, row: 4, name: "Brimstone Jet", pressure: 1.2, phase: 1.0 },
@@ -365,9 +426,14 @@
         { col: 4, row: 9, intensity: 0.75 },
       ],
       rigs: [
-        { col: 2, row: 6, label: "RIG-A1", angle: 0.1 },
-        { col: 9, row: 6, label: "RIG-B1", angle: -0.5 },
-        { col: 13, row: 9, label: "RIG-C2", angle: 1.4 },
+        { col: 2, row: 6, label: "RIG-A1", angle: 0.1, battery: "A" },
+        { col: 9, row: 6, label: "RIG-B1", angle: -0.5, battery: "B" },
+        { col: 13, row: 9, label: "RIG-C2", angle: 1.4, battery: "B" },
+      ],
+      warnings: [
+        { col: 5, row: 8, severity: "red", label: "THIN CRUST" },
+        { col: 6, row: 4, severity: "amber", label: "FUMAROLE" },
+        { col: 11, row: 6, severity: "amber", label: "SURGE" },
       ],
       boundaries: [
         {
@@ -387,14 +453,28 @@
       code: "SEC-04",
       name: "Obsidian Divide",
       description:
-        "A jagged basalt fault bisects the basin, requiring dual-rig triangulation across thin thermal crust bridges.",
+        "A jagged basalt fault bisects the basin, requiring dual-battery triangulation across thin thermal bridges.",
       cols: 18,
       rows: 12,
       seed: 4219,
+      targetArea: 165.0,
+      batteryA: 78,
+      batteryB: 91,
+      basePressure: 182,
       patches: [
         { shape: "rect", type: "basalt", x1: 0, y1: 5, x2: 17, y2: 6 },
         { shape: "rect", type: "thin", x1: 7, y1: 4, x2: 10, y2: 7 },
         { shape: "ellipse", type: "pool", cx: 13, cy: 3, rx: 2.0, ry: 1.4 },
+      ],
+      hotSprings: [
+        { col: 13.3, row: 3.1, rx: 1.9, ry: 1.35, label: "Basalt Spring" },
+        { col: 3.6, row: 9.2, rx: 1.6, ry: 1.2, label: "Lower Pool" },
+      ],
+      rocks: [
+        { col: 2.1, row: 5.5, scale: 1.2, rot: 0.8 },
+        { col: 5.4, row: 5.6, scale: 1.0, rot: 2.1 },
+        { col: 13.5, row: 5.4, scale: 1.15, rot: -1.1 },
+        { col: 16.0, row: 5.6, scale: 0.95, rot: 0.4 },
       ],
       geysers: [
         { col: 4, row: 2, name: "North Spire", pressure: 1.1, phase: 0.4 },
@@ -408,10 +488,15 @@
         { col: 14, row: 9, intensity: 0.7 },
       ],
       rigs: [
-        { col: 2, row: 3, label: "RIG-N1", angle: 0.4 },
-        { col: 8, row: 2, label: "RIG-N2", angle: 1.1 },
-        { col: 5, row: 9, label: "RIG-S1", angle: -0.6 },
-        { col: 12, row: 9, label: "RIG-S2", angle: -1.2 },
+        { col: 2, row: 3, label: "RIG-N1", angle: 0.4, battery: "A" },
+        { col: 8, row: 2, label: "RIG-N2", angle: 1.1, battery: "A" },
+        { col: 5, row: 9, label: "RIG-S1", angle: -0.6, battery: "B" },
+        { col: 12, row: 9, label: "RIG-S2", angle: -1.2, battery: "B" },
+      ],
+      warnings: [
+        { col: 8, row: 5, severity: "red", label: "FAULT LINE" },
+        { col: 10, row: 5, severity: "red", label: "UNSTABLE" },
+        { col: 9, row: 8, severity: "amber", label: "VENT" },
       ],
       boundaries: [
         {
@@ -441,18 +526,31 @@
       code: "SEC-05",
       name: "Boiling Emerald Pool",
       description:
-        "A wide silica-rimmed mineral pool ringed by fragile crust. Territory perimeters must skirt the shoreline.",
+        "A vast steaming emerald hot spring ringed by fragile thermal crust and perimeter warning beacons.",
       cols: 18,
       rows: 13,
       seed: 5303,
+      targetArea: 195.0,
+      batteryA: 86,
+      batteryB: 72,
+      basePressure: 205,
       patches: [
         { shape: "ellipse", type: "thin", cx: 9, cy: 6, rx: 5.5, ry: 4.0 },
         { shape: "ellipse", type: "pool", cx: 9, cy: 6, rx: 4.0, ry: 2.8 },
       ],
+      hotSprings: [
+        { col: 9.0, row: 6.2, rx: 3.9, ry: 2.7, label: "Emerald Lagoon" },
+      ],
+      rocks: [
+        { col: 1.6, row: 6.2, scale: 1.15, rot: 0.4 },
+        { col: 16.4, row: 6.1, scale: 1.15, rot: 2.0 },
+        { col: 4.5, row: 1.4, scale: 0.9, rot: 1.3 },
+        { col: 13.5, row: 11.3, scale: 0.95, rot: -0.8 },
+      ],
       geysers: [
         { col: 9, row: 6, name: "Emerald Heart", pressure: 1.45, phase: 0.0 },
-        { col: 4, row: 3, name: "Shoreline North", pressure: 0.9, phase: 2.2 },
-        { col: 14, row: 9, name: "Shoreline South", pressure: 0.95, phase: 4.1 },
+        { col: 4, row: 3, name: "Shoreline N", pressure: 0.9, phase: 2.2 },
+        { col: 14, row: 9, name: "Shoreline S", pressure: 0.95, phase: 4.1 },
       ],
       vents: [
         { col: 5, row: 6, intensity: 0.85 },
@@ -462,10 +560,15 @@
         { col: 3, row: 9, intensity: 0.65 },
       ],
       rigs: [
-        { col: 2, row: 2, label: "RIG-NW", angle: 0.75 },
-        { col: 15, row: 2, label: "RIG-NE", angle: 2.35 },
-        { col: 15, row: 10, label: "RIG-SE", angle: -2.35 },
-        { col: 2, row: 10, label: "RIG-SW", angle: -0.75 },
+        { col: 2, row: 2, label: "RIG-NW", angle: 0.75, battery: "A" },
+        { col: 15, row: 2, label: "RIG-NE", angle: 2.35, battery: "A" },
+        { col: 15, row: 10, label: "RIG-SE", angle: -2.35, battery: "B" },
+        { col: 2, row: 10, label: "RIG-SW", angle: -0.75, battery: "B" },
+      ],
+      warnings: [
+        { col: 6, row: 4, severity: "amber", label: "RIM CRUST" },
+        { col: 12, row: 4, severity: "amber", label: "RIM CRUST" },
+        { col: 9, row: 5, severity: "red", label: "CORE BOIL" },
       ],
       boundaries: [
         {
@@ -485,15 +588,29 @@
       code: "SEC-06",
       name: "Prismatic Faultline",
       description:
-        "High-pressure geysers align along a diagonal fracture zone cutting from southwest basalt to northeast sulfur.",
+        "High-pressure geyser vents align along a diagonal fracture zone cutting across sulfur and basalt.",
       cols: 20,
       rows: 13,
       seed: 6421,
+      targetArea: 215.0,
+      batteryA: 74,
+      batteryB: 81,
+      basePressure: 224,
       patches: [
         { shape: "ellipse", type: "thin", cx: 6, cy: 9, rx: 3.0, ry: 2.0 },
         { shape: "ellipse", type: "thin", cx: 10, cy: 6, rx: 3.0, ry: 2.0 },
         { shape: "ellipse", type: "thin", cx: 14, cy: 3, rx: 3.0, ry: 2.0 },
         { shape: "ellipse", type: "sulfur", cx: 15, cy: 9, rx: 3.0, ry: 2.4 },
+      ],
+      hotSprings: [
+        { col: 4.5, row: 3.5, rx: 1.7, ry: 1.3, label: "Prism Pool" },
+        { col: 15.5, row: 9.5, rx: 1.8, ry: 1.3, label: "Saffron Pool" },
+      ],
+      rocks: [
+        { col: 2.0, row: 7.2, scale: 1.05, rot: 0.7 },
+        { col: 9.5, row: 2.1, scale: 1.15, rot: 1.8 },
+        { col: 10.4, row: 10.8, scale: 1.1, rot: -0.5 },
+        { col: 18.0, row: 5.8, scale: 1.0, rot: 2.3 },
       ],
       geysers: [
         { col: 5, row: 9, name: "Fault Alpha", pressure: 1.25, phase: 0.3 },
@@ -510,10 +627,15 @@
         { col: 13, row: 10, intensity: 0.75 },
       ],
       rigs: [
-        { col: 3, row: 4, label: "RIG-01", angle: 0.5 },
-        { col: 8, row: 9, label: "RIG-02", angle: -0.3 },
-        { col: 12, row: 2, label: "RIG-03", angle: 1.1 },
-        { col: 17, row: 8, label: "RIG-04", angle: -1.4 },
+        { col: 3, row: 4, label: "RIG-01", angle: 0.5, battery: "A" },
+        { col: 8, row: 9, label: "RIG-02", angle: -0.3, battery: "A" },
+        { col: 12, row: 2, label: "RIG-03", angle: 1.1, battery: "B" },
+        { col: 17, row: 8, label: "RIG-04", angle: -1.4, battery: "B" },
+      ],
+      warnings: [
+        { col: 6, row: 8, severity: "red", label: "FRACTURE" },
+        { col: 10, row: 5, severity: "red", label: "RUPTURE" },
+        { col: 14, row: 4, severity: "amber", label: "HEAT" },
       ],
       boundaries: [
         {
@@ -533,14 +655,28 @@
       code: "SEC-07",
       name: "Caldera Rim Survey",
       description:
-        "An elevated sinter plateau surrounding an active mineral basin. Long boundary spans demand stable rig anchors.",
+        "An elevated sinter plateau surrounding an active central basin with octagonal territory anchors.",
       cols: 20,
       rows: 14,
       seed: 7547,
+      targetArea: 250.0,
+      batteryA: 82,
+      batteryB: 77,
+      basePressure: 238,
       patches: [
         { shape: "ellipse", type: "basalt", cx: 10, cy: 7, rx: 7.5, ry: 5.0 },
         { shape: "ellipse", type: "sinter", cx: 10, cy: 7, rx: 5.8, ry: 3.8 },
         { shape: "ellipse", type: "pool", cx: 10, cy: 7, rx: 3.0, ry: 2.0 },
+      ],
+      hotSprings: [
+        { col: 10.0, row: 7.0, rx: 2.9, ry: 1.9, label: "Caldera Core" },
+      ],
+      rocks: [
+        { col: 2.5, row: 2.2, scale: 1.2, rot: 0.4 },
+        { col: 17.5, row: 2.4, scale: 1.1, rot: 1.9 },
+        { col: 2.4, row: 11.8, scale: 1.15, rot: -1.0 },
+        { col: 17.4, row: 11.6, scale: 1.2, rot: 2.8 },
+        { col: 6.1, row: 7.0, scale: 0.85, rot: 0.9 },
       ],
       geysers: [
         { col: 7, row: 7, name: "Rim West", pressure: 1.15, phase: 0.1 },
@@ -556,10 +692,15 @@
         { col: 10, row: 7, intensity: 1.0 },
       ],
       rigs: [
-        { col: 3, row: 7, label: "RIG-W", angle: 0.0 },
-        { col: 17, row: 7, label: "RIG-E", angle: 3.14 },
-        { col: 10, row: 2, label: "RIG-N", angle: 1.57 },
-        { col: 10, row: 12, label: "RIG-S", angle: -1.57 },
+        { col: 3, row: 7, label: "RIG-W", angle: 0.0, battery: "A" },
+        { col: 17, row: 7, label: "RIG-E", angle: 3.14, battery: "B" },
+        { col: 10, row: 2, label: "RIG-N", angle: 1.57, battery: "A" },
+        { col: 10, row: 12, label: "RIG-S", angle: -1.57, battery: "B" },
+      ],
+      warnings: [
+        { col: 8, row: 7, severity: "red", label: "OVERPRESSURE" },
+        { col: 12, row: 7, severity: "red", label: "OVERPRESSURE" },
+        { col: 10, row: 5, severity: "amber", label: "PLUME" },
       ],
       boundaries: [
         {
@@ -583,21 +724,35 @@
       code: "SEC-08",
       name: "Crosswind Vent Matrix",
       description:
-        "Symmetric fumarole arrays interlock across alternating sinter and sulfur tiles, testing precision territory routing.",
+        "Symmetric fumarole arrays interlock across sulfur beds and twin mineral pools.",
       cols: 22,
       rows: 14,
       seed: 8623,
+      targetArea: 270.0,
+      batteryA: 69,
+      batteryB: 75,
+      basePressure: 256,
       patches: [
         { shape: "rect", type: "sulfur", x1: 3, y1: 2, x2: 8, y2: 5 },
         { shape: "rect", type: "sulfur", x1: 13, y1: 8, x2: 18, y2: 11 },
         { shape: "ellipse", type: "pool", cx: 15, cy: 4, rx: 2.3, ry: 1.7 },
         { shape: "ellipse", type: "pool", cx: 6, cy: 10, rx: 2.3, ry: 1.7 },
       ],
+      hotSprings: [
+        { col: 15.2, row: 4.1, rx: 2.1, ry: 1.5, label: "NE Spring" },
+        { col: 6.2, row: 10.1, rx: 2.1, ry: 1.5, label: "SW Spring" },
+      ],
+      rocks: [
+        { col: 1.5, row: 7.0, scale: 1.1, rot: 0.2 },
+        { col: 20.5, row: 7.0, scale: 1.1, rot: 2.1 },
+        { col: 11.0, row: 1.5, scale: 0.95, rot: 1.1 },
+        { col: 11.0, row: 12.5, scale: 0.95, rot: -0.7 },
+      ],
       geysers: [
-        { col: 5, row: 4, name: "Northwest Bore", pressure: 1.25, phase: 0.6 },
-        { col: 16, row: 4, name: "Northeast Bore", pressure: 1.1, phase: 1.7 },
-        { col: 6, row: 10, name: "Southwest Bore", pressure: 1.1, phase: 3.0 },
-        { col: 16, row: 10, name: "Southeast Bore", pressure: 1.3, phase: 4.5 },
+        { col: 5, row: 4, name: "NW Bore", pressure: 1.25, phase: 0.6 },
+        { col: 16, row: 4, name: "NE Bore", pressure: 1.1, phase: 1.7 },
+        { col: 6, row: 10, name: "SW Bore", pressure: 1.1, phase: 3.0 },
+        { col: 16, row: 10, name: "SE Bore", pressure: 1.3, phase: 4.5 },
       ],
       vents: [
         { col: 11, row: 3, intensity: 0.9 },
@@ -609,10 +764,15 @@
         { col: 14, row: 8, intensity: 0.75 },
       ],
       rigs: [
-        { col: 2, row: 2, label: "RIG-1", angle: 0.5 },
-        { col: 11, row: 5, label: "RIG-2", angle: 0.0 },
-        { col: 11, row: 9, label: "RIG-3", angle: 3.14 },
-        { col: 19, row: 12, label: "RIG-4", angle: -2.5 },
+        { col: 2, row: 2, label: "RIG-1", angle: 0.5, battery: "A" },
+        { col: 11, row: 5, label: "RIG-2", angle: 0.0, battery: "A" },
+        { col: 11, row: 9, label: "RIG-3", angle: 3.14, battery: "B" },
+        { col: 19, row: 12, label: "RIG-4", angle: -2.5, battery: "B" },
+      ],
+      warnings: [
+        { col: 11, row: 7, severity: "red", label: "CROSSWIND" },
+        { col: 5, row: 5, severity: "amber", label: "ACID MIST" },
+        { col: 16, row: 9, severity: "amber", label: "ACID MIST" },
       ],
       boundaries: [
         {
@@ -642,10 +802,14 @@
       code: "SEC-09",
       name: "Abyssal Thermal Shelf",
       description:
-        "A volatile basalt shelf dotted with thin-crust pockets. High-output geysers demand careful perimeter separation.",
+        "A volatile basalt shelf dotted with thin-crust pockets and five high-output geyser vents.",
       cols: 22,
       rows: 15,
       seed: 9719,
+      targetArea: 295.0,
+      batteryA: 64,
+      batteryB: 68,
+      basePressure: 274,
       patches: [
         { shape: "rect", type: "basalt", x1: 1, y1: 1, x2: 20, y2: 13 },
         { shape: "ellipse", type: "thin", cx: 7, cy: 7, rx: 3.5, ry: 3.0 },
@@ -653,10 +817,22 @@
         { shape: "ellipse", type: "pool", cx: 11, cy: 4, rx: 2.2, ry: 1.5 },
         { shape: "ellipse", type: "pool", cx: 11, cy: 11, rx: 2.2, ry: 1.5 },
       ],
+      hotSprings: [
+        { col: 11.0, row: 3.9, rx: 2.0, ry: 1.3, label: "Crown Pool" },
+        { col: 11.0, row: 11.1, rx: 2.0, ry: 1.3, label: "Sump Pool" },
+      ],
+      rocks: [
+        { col: 3.2, row: 7.5, scale: 1.2, rot: 0.8 },
+        { col: 18.8, row: 7.5, scale: 1.2, rot: 2.3 },
+        { col: 5.5, row: 2.3, scale: 1.0, rot: -0.4 },
+        { col: 16.5, row: 2.3, scale: 1.0, rot: 1.5 },
+        { col: 5.5, row: 12.7, scale: 1.05, rot: 2.9 },
+        { col: 16.5, row: 12.7, scale: 1.05, rot: -1.7 },
+      ],
       geysers: [
         { col: 6, row: 7, name: "West Abyss", pressure: 1.4, phase: 0.0 },
-        { col: 11, row: 4, name: "Crown Pool", pressure: 1.2, phase: 1.3 },
-        { col: 11, row: 11, name: "Sump Pool", pressure: 1.2, phase: 2.6 },
+        { col: 11, row: 4, name: "Crown Jet", pressure: 1.2, phase: 1.3 },
+        { col: 11, row: 11, name: "Sump Jet", pressure: 1.2, phase: 2.6 },
         { col: 16, row: 7, name: "East Abyss", pressure: 1.45, phase: 3.9 },
         { col: 11, row: 7, name: "Central Core", pressure: 1.5, phase: 5.1 },
       ],
@@ -671,11 +847,17 @@
         { col: 14, row: 10, intensity: 0.9 },
       ],
       rigs: [
-        { col: 2, row: 7, label: "RIG-W", angle: 0.0 },
-        { col: 19, row: 7, label: "RIG-E", angle: 3.14 },
-        { col: 7, row: 2, label: "RIG-NW", angle: 1.2 },
-        { col: 15, row: 2, label: "RIG-NE", angle: 1.9 },
-        { col: 11, row: 13, label: "RIG-S", angle: -1.57 },
+        { col: 2, row: 7, label: "RIG-W", angle: 0.0, battery: "A" },
+        { col: 19, row: 7, label: "RIG-E", angle: 3.14, battery: "B" },
+        { col: 7, row: 2, label: "RIG-NW", angle: 1.2, battery: "A" },
+        { col: 15, row: 2, label: "RIG-NE", angle: 1.9, battery: "B" },
+        { col: 11, row: 13, label: "RIG-S", angle: -1.57, battery: "A" },
+      ],
+      warnings: [
+        { col: 11, row: 6, severity: "red", label: "CRITICAL" },
+        { col: 7, row: 7, severity: "red", label: "THIN CRUST" },
+        { col: 15, row: 7, severity: "red", label: "THIN CRUST" },
+        { col: 11, row: 8, severity: "amber", label: "TREMOR" },
       ],
       boundaries: [
         {
@@ -695,10 +877,14 @@
       code: "SEC-10",
       name: "Grand Geyser Convergence",
       description:
-        "The full geothermal basin confluence: six active geysers, nine fumaroles, and five planimeter rigs across all terrain types.",
+        "The full geothermal basin confluence: six active geysers, three hot springs, nine fumaroles, and five planimeter machines.",
       cols: 24,
       rows: 16,
       seed: 10993,
+      targetArea: 340.0,
+      batteryA: 61,
+      batteryB: 58,
+      basePressure: 292,
       patches: [
         { shape: "ellipse", type: "pool", cx: 12, cy: 8, rx: 3.2, ry: 2.2 },
         { shape: "ellipse", type: "sulfur", cx: 5, cy: 4, rx: 3.0, ry: 2.2 },
@@ -707,6 +893,19 @@
         { shape: "ellipse", type: "thin", cx: 5, cy: 12, rx: 2.6, ry: 2.0 },
         { shape: "rect", type: "basalt", x1: 11, y1: 1, x2: 12, y2: 4 },
         { shape: "rect", type: "basalt", x1: 11, y1: 11, x2: 12, y2: 14 },
+      ],
+      hotSprings: [
+        { col: 12.0, row: 8.0, rx: 3.1, ry: 2.1, label: "Convergence Pool" },
+        { col: 5.2, row: 4.1, rx: 1.6, ry: 1.2, label: "Aurora Spring" },
+        { col: 19.0, row: 12.1, rx: 1.6, ry: 1.2, label: "Saffron Spring" },
+      ],
+      rocks: [
+        { col: 1.5, row: 5.5, scale: 1.15, rot: 0.4 },
+        { col: 22.5, row: 5.5, scale: 1.15, rot: 2.2 },
+        { col: 1.6, row: 10.5, scale: 1.1, rot: -0.9 },
+        { col: 22.4, row: 10.5, scale: 1.1, rot: 1.6 },
+        { col: 10.2, row: 2.5, scale: 0.95, rot: 0.8 },
+        { col: 13.8, row: 13.5, scale: 0.95, rot: 2.7 },
       ],
       geysers: [
         { col: 5, row: 4, name: "Aurora Jet", pressure: 1.3, phase: 0.2 },
@@ -728,11 +927,18 @@
         { col: 12, row: 13, intensity: 0.95 },
       ],
       rigs: [
-        { col: 2, row: 2, label: "RIG-01", angle: 0.6 },
-        { col: 21, row: 2, label: "RIG-02", angle: 2.5 },
-        { col: 12, row: 5, label: "RIG-03", angle: 1.57 },
-        { col: 2, row: 13, label: "RIG-04", angle: -0.6 },
-        { col: 21, row: 13, label: "RIG-05", angle: -2.5 },
+        { col: 2, row: 2, label: "RIG-01", angle: 0.6, battery: "A" },
+        { col: 21, row: 2, label: "RIG-02", angle: 2.5, battery: "B" },
+        { col: 12, row: 5, label: "RIG-03", angle: 1.57, battery: "A" },
+        { col: 2, row: 13, label: "RIG-04", angle: -0.6, battery: "B" },
+        { col: 21, row: 13, label: "RIG-05", angle: -2.5, battery: "A" },
+      ],
+      warnings: [
+        { col: 12, row: 7, severity: "red", label: "APEX VENT" },
+        { col: 18, row: 4, severity: "red", label: "THIN CRUST" },
+        { col: 6, row: 12, severity: "red", label: "THIN CRUST" },
+        { col: 8, row: 8, severity: "amber", label: "SURGE" },
+        { col: 16, row: 8, severity: "amber", label: "SURGE" },
       ],
       boundaries: [
         {
@@ -781,7 +987,6 @@
       const bp = this.getByIndex(index);
       const grid = new BasinGrid(bp.cols, bp.rows, bp.seed, bp.patches);
 
-      // Ensure tiles directly beneath geysers/pools stay consistent
       for (const g of bp.geysers) {
         const tile = grid.getTile(g.col, g.row);
         if (tile && tile.type === "basalt") {
@@ -789,24 +994,55 @@
         }
       }
 
+      const boundaries = bp.boundaries.map((b) => ({
+        ...b,
+        points: b.points.map((p) => ({ ...p })),
+      }));
+
+      const capturedSqMeters = boundaries.reduce((sum, b) => {
+        return sum + computePolygonAreaGrid(b.points) * ENGINE_CONFIG.tileAreaSqMeters;
+      }, 0);
+
+      // Build ambient drifting steam clouds seeded per level
+      const rng = createSeededRng(bp.seed + 77);
+      const steamClouds = Array.from({ length: 6 }, () => ({
+        x: rng() * bp.cols * ENGINE_CONFIG.tileSize,
+        y: rng() * bp.rows * ENGINE_CONFIG.tileSize,
+        rx: 42 + rng() * 48,
+        ry: 24 + rng() * 26,
+        vx: 5 + rng() * 7,
+        vy: -2 + (rng() - 0.5) * 3,
+        opacity: 0.08 + rng() * 0.08,
+        phase: rng() * Math.PI * 2,
+      }));
+
       return {
         blueprint: bp,
         grid,
+        hotSprings: bp.hotSprings.map((s) => ({ ...s })),
+        rocks: bp.rocks.map((r) => ({ ...r })),
         geysers: bp.geysers.map((g) => ({ ...g })),
         vents: bp.vents.map((v) => ({ ...v })),
         rigs: bp.rigs.map((r) => ({ ...r })),
-        boundaries: bp.boundaries.map((b) => ({
-          ...b,
-          points: b.points.map((p) => ({ ...p })),
-        })),
+        warnings: bp.warnings.map((w) => ({ ...w })),
+        boundaries,
+        steamClouds,
+        telemetry: {
+          capturedArea: capturedSqMeters,
+          targetArea: bp.targetArea,
+          batteryA: bp.batteryA,
+          batteryB: bp.batteryB,
+          basePressure: bp.basePressure,
+          currentPressure: bp.basePressure,
+        },
       };
     }
   }
 
   /* =========================================================================
-   * 6. Ambient Steam & Mist Particle System
+   * 6. Steam Particle & Cloud System
    * ========================================================================= */
-  class ParticleSystem {
+  class SteamSystem {
     constructor() {
       this.particles = [];
       this.spawnTimer = 0;
@@ -819,40 +1055,74 @@
     update(dt, levelState, elapsed) {
       if (!levelState) return;
       const ts = ENGINE_CONFIG.tileSize;
-      this.spawnTimer += dt;
+      const worldW = levelState.grid.cols * ts;
+      const worldH = levelState.grid.rows * ts;
 
-      if (this.spawnTimer >= 0.08 && this.particles.length < ENGINE_CONFIG.maxParticles) {
+      // Drift macro steam clouds smoothly across the basin
+      for (const cloud of levelState.steamClouds) {
+        cloud.x += cloud.vx * dt;
+        cloud.y += cloud.vy * dt;
+        if (cloud.x - cloud.rx > worldW + 40) {
+          cloud.x = -cloud.rx - 40;
+        }
+        if (cloud.y < -40) cloud.y = worldH + 30;
+        if (cloud.y > worldH + 40) cloud.y = -30;
+      }
+
+      this.spawnTimer += dt;
+      if (this.spawnTimer >= 0.075 && this.particles.length < ENGINE_CONFIG.maxParticles) {
         this.spawnTimer = 0;
 
-        // Spawn soft steam puffs from vents
-        for (const vent of levelState.vents) {
-          if (Math.random() < 0.45 * vent.intensity) {
+        // Steam wisps from hot springs
+        for (const spring of levelState.hotSprings) {
+          if (Math.random() < 0.45) {
+            const angle = Math.random() * Math.PI * 2;
+            const r = Math.random() * 0.7;
             this.particles.push({
-              x: (vent.col + 0.5) * ts + (Math.random() - 0.5) * 10,
-              y: (vent.row + 0.5) * ts + (Math.random() - 0.5) * 8,
-              vx: 6 + Math.random() * 10,
-              vy: -14 - Math.random() * 14,
-              radius: 4 + Math.random() * 7,
+              x: (spring.col + Math.cos(angle) * spring.rx * r) * ts,
+              y: (spring.row + Math.sin(angle) * spring.ry * r) * ts,
+              vx: 5 + Math.random() * 8,
+              vy: -9 - Math.random() * 10,
+              radius: 6 + Math.random() * 8,
               life: 0,
-              maxLife: 1.5 + Math.random() * 1.2,
-              color: "226, 232, 240",
+              maxLife: 1.8 + Math.random() * 1.1,
+              color: "207, 250, 254",
+              alphaMax: 0.24,
             });
           }
         }
 
-        // Spawn mist bursts from geysers near cycle peaks
+        // Steam plumes from fumarole vents
+        for (const vent of levelState.vents) {
+          if (Math.random() < 0.55 * vent.intensity) {
+            this.particles.push({
+              x: (vent.col + 0.5) * ts + (Math.random() - 0.5) * 10,
+              y: (vent.row + 0.5) * ts + (Math.random() - 0.5) * 8,
+              vx: 7 + Math.random() * 11,
+              vy: -15 - Math.random() * 14,
+              radius: 4 + Math.random() * 7,
+              life: 0,
+              maxLife: 1.5 + Math.random() * 1.1,
+              color: "226, 232, 240",
+              alphaMax: 0.42,
+            });
+          }
+        }
+
+        // Eruption mist from geyser vents
         for (const geyser of levelState.geysers) {
-          const cycle = Math.sin(elapsed * 1.4 + geyser.phase);
-          if (cycle > 0.25 && Math.random() < 0.6) {
+          const cycle = Math.sin(elapsed * 1.5 + geyser.phase);
+          if (cycle > 0.15 && Math.random() < 0.65) {
             this.particles.push({
               x: (geyser.col + 0.5) * ts + (Math.random() - 0.5) * 12,
-              y: (geyser.row + 0.45) * ts,
-              vx: (Math.random() - 0.4) * 14,
-              vy: -24 - Math.random() * 20 * geyser.pressure,
-              radius: 5 + Math.random() * 8,
+              y: (geyser.row + 0.44) * ts,
+              vx: (Math.random() - 0.35) * 15,
+              vy: -26 - Math.random() * 22 * geyser.pressure,
+              radius: 5 + Math.random() * 9,
               life: 0,
-              maxLife: 1.1 + Math.random() * 0.9,
+              maxLife: 1.2 + Math.random() * 0.9,
               color: "186, 230, 253",
+              alphaMax: 0.5,
             });
           }
         }
@@ -873,27 +1143,43 @@
   }
 
   /* =========================================================================
-   * 7. Camera Controller (Pan, Zoom, Fit-to-Viewport)
+   * 7. Responsive Camera Controller (Preserves Alignment on Resize)
    * ========================================================================= */
   class CameraController {
     constructor() {
       this.x = 0;
       this.y = 0;
       this.zoom = 1;
+      this.userAdjusted = false;
     }
 
     fitToGrid(cols, rows, viewWidth, viewHeight) {
       const worldW = cols * ENGINE_CONFIG.tileSize;
       const worldH = rows * ENGINE_CONFIG.tileSize;
-      const padding = 64;
-      const scaleX = (viewWidth - padding) / Math.max(1, worldW);
-      const scaleY = (viewHeight - padding) / Math.max(1, worldH);
+      const padding = 56;
+      const availW = Math.max(120, viewWidth - padding);
+      const availH = Math.max(120, viewHeight - padding);
+      const scaleX = availW / Math.max(1, worldW);
+      const scaleY = availH / Math.max(1, worldH);
+
       this.zoom = Math.max(
         ENGINE_CONFIG.minZoom,
-        Math.min(1.4, Math.min(scaleX, scaleY))
+        Math.min(1.45, Math.min(scaleX, scaleY))
       );
-      this.x = (viewWidth - worldW * this.zoom) / 2;
-      this.y = (viewHeight - worldH * this.zoom) / 2;
+      this.x = Math.round((viewWidth - worldW * this.zoom) / 2);
+      this.y = Math.round((viewHeight - worldH * this.zoom) / 2);
+    }
+
+    realignOnResize(oldW, oldH, newW, newH, cols, rows) {
+      if (!this.userAdjusted || oldW <= 0 || oldH <= 0) {
+        this.fitToGrid(cols, rows, newW, newH);
+        return;
+      }
+      // Keep the same world focal point centered when viewport size changes
+      const centerWorldX = (oldW / 2 - this.x) / this.zoom;
+      const centerWorldY = (oldH / 2 - this.y) / this.zoom;
+      this.x = Math.round(newW / 2 - centerWorldX * this.zoom);
+      this.y = Math.round(newH / 2 - centerWorldY * this.zoom);
     }
 
     screenToWorld(sx, sy) {
@@ -912,15 +1198,17 @@
       this.x = sx - (sx - this.x) * scaleRatio;
       this.y = sy - (sy - this.y) * scaleRatio;
       this.zoom = nextZoom;
+      this.userAdjusted = true;
     }
   }
 
   /* =========================================================================
-   * 8. Canvas Renderer
+   * 8. Multi-Layer 2D Canvas Renderer
    * ========================================================================= */
   class CanvasRenderer {
-    constructor(canvas, assets) {
+    constructor(canvas, viewportEl, assets) {
       this.canvas = canvas;
+      this.viewportEl = viewportEl;
       this.ctx = canvas.getContext("2d");
       this.assets = assets;
       this.width = 0;
@@ -929,13 +1217,16 @@
     }
 
     resize() {
-      const rect = this.canvas.parentElement.getBoundingClientRect();
+      const rect = this.viewportEl.getBoundingClientRect();
+      const prevW = this.width;
+      const prevH = this.height;
       this.dpr = Math.min(window.devicePixelRatio || 1, 2);
       this.width = Math.max(1, Math.floor(rect.width));
       this.height = Math.max(1, Math.floor(rect.height));
       this.canvas.width = Math.floor(this.width * this.dpr);
       this.canvas.height = Math.floor(this.height * this.dpr);
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      return { prevW, prevH, width: this.width, height: this.height };
     }
 
     render(state) {
@@ -953,31 +1244,50 @@
       const worldW = level.grid.cols * ts;
       const worldH = level.grid.rows * ts;
 
-      // Basin drop shadow & outer frame
-      ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
-      ctx.fillRect(8, 10, worldW, worldH);
+      // Ambient outer basin shadow & shelf rim
+      ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
+      ctx.fillRect(10, 12, worldW, worldH);
 
+      // 1. Grid-based terrain
       this._drawTerrain(ctx, level.grid, ts, elapsed);
 
+      // 2. Hot springs (organic shimmering pools)
+      this._drawHotSprings(ctx, level.hotSprings, ts, elapsed);
+
+      // 3. Aligned grid overlay & hover cursor
       if (options.showGrid) {
         this._drawGridLines(ctx, level.grid, ts);
       }
-
       if (hoverTile) {
         this._drawTileHover(ctx, hoverTile, ts);
       }
 
+      // 4. Territory boundaries
       if (options.showBoundaries) {
         this._drawBoundaries(ctx, level.boundaries, ts, elapsed);
       }
 
+      // 5. Geothermal rocks
+      this._drawRocks(ctx, level.rocks, ts);
+
+      // 6. Steam vents & Geyser vents
       this._drawSteamVents(ctx, level.vents, ts, elapsed);
       this._drawGeysers(ctx, level.geysers, ts, elapsed);
-      this._drawPlanimeterRigs(ctx, level.rigs, ts, elapsed);
+
+      // 7. Geothermal warning markers
+      if (options.showWarnings) {
+        this._drawWarningMarkers(ctx, level.warnings, ts, elapsed);
+      }
+
+      // 8. Planimeter machines
+      this._drawPlanimeterMachines(ctx, level.rigs, ts, elapsed);
+
+      // 9. Steam clouds & rising steam particles
       this._drawParticles(ctx, particles);
+      this._drawSteamClouds(ctx, level.steamClouds, elapsed);
 
       // Crisp basin perimeter frame
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
       ctx.lineWidth = 2;
       ctx.strokeRect(0, 0, worldW, worldH);
 
@@ -995,27 +1305,29 @@
           ctx.fillStyle = tile.variation > 0.5 ? spec.fill : spec.altFill;
           ctx.fillRect(x, y, ts, ts);
 
-          // Subtle terrain micro-detail
           if (tile.type === "pool") {
             const shimmer = 0.08 + 0.05 * Math.sin(elapsed * 2 + col + row);
-            ctx.fillStyle = `rgba(125, 211, 252, ${shimmer.toFixed(3)})`;
-            ctx.fillRect(x + 4, y + 4, ts - 8, ts - 8);
+            ctx.fillStyle = `rgba(103, 232, 249, ${shimmer.toFixed(3)})`;
+            ctx.fillRect(x + 3, y + 3, ts - 6, ts - 6);
           } else if (tile.type === "thin") {
-            ctx.strokeStyle = "rgba(248, 113, 113, 0.22)";
-            ctx.lineWidth = 1;
+            ctx.strokeStyle = "rgba(248, 113, 113, 0.28)";
+            ctx.lineWidth = 1.1;
             ctx.beginPath();
-            ctx.moveTo(x + 6, y + ts - 8);
-            ctx.lineTo(x + ts * 0.55, y + ts * 0.45);
-            ctx.lineTo(x + ts - 6, y + 10);
+            ctx.moveTo(x + 7, y + ts - 9);
+            ctx.lineTo(x + ts * 0.52, y + ts * 0.44);
+            ctx.lineTo(x + ts - 7, y + 10);
             ctx.stroke();
-          } else if (tile.type === "sulfur" && tile.variation > 0.6) {
+          } else if (tile.type === "sulfur" && tile.variation > 0.55) {
             ctx.fillStyle = "rgba(250, 204, 21, 0.14)";
             ctx.beginPath();
             ctx.arc(x + ts * 0.65, y + ts * 0.35, 5, 0, Math.PI * 2);
             ctx.fill();
           } else if (tile.type === "basalt") {
-            ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+            ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
             ctx.fillRect(x + 2, y + 2, ts - 4, 3);
+          } else if (tile.type === "sinter" && tile.variation > 0.68) {
+            ctx.fillStyle = "rgba(226, 232, 240, 0.06)";
+            ctx.fillRect(x + 8, y + ts * 0.65, ts * 0.45, 2);
           }
 
           ctx.strokeStyle = spec.stroke;
@@ -1025,17 +1337,56 @@
       }
     }
 
+    _drawHotSprings(ctx, springs, ts, elapsed) {
+      for (const s of springs) {
+        const cx = s.col * ts;
+        const cy = s.row * ts;
+        const rx = s.rx * ts;
+        const ry = s.ry * ts;
+
+        ctx.save();
+        // Mineral sinter rim
+        ctx.fillStyle = "rgba(203, 213, 225, 0.16)";
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx + 7, ry + 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Deep thermal gradient pool
+        const grad = ctx.createRadialGradient(cx, cy, 6, cx, cy, Math.max(rx, ry));
+        grad.addColorStop(0, "rgba(103, 232, 249, 0.78)");
+        grad.addColorStop(0.55, "rgba(8, 145, 178, 0.72)");
+        grad.addColorStop(1, "rgba(14, 116, 144, 0.85)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(165, 243, 252, 0.5)";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Expanding water ripple ring
+        const ripple = (elapsed * 0.45) % 1;
+        ctx.strokeStyle = `rgba(224, 242, 254, ${(1 - ripple) * 0.35})`;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx * (0.25 + ripple * 0.65), ry * (0.25 + ripple * 0.65), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     _drawGridLines(ctx, grid, ts) {
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.17)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (let c = 0; c <= grid.cols; c++) {
-        const x = c * ts;
+        const x = c * ts + 0.5;
         ctx.moveTo(x, 0);
         ctx.lineTo(x, grid.rows * ts);
       }
       for (let r = 0; r <= grid.rows; r++) {
-        const y = r * ts;
+        const y = r * ts + 0.5;
         ctx.moveTo(0, y);
         ctx.lineTo(grid.cols * ts, y);
       }
@@ -1066,9 +1417,23 @@
         });
         ctx.closePath();
 
-        // Territory translucent fill
-        ctx.fillStyle = boundary.color + "1F";
+        ctx.fillStyle = boundary.color + "22";
         ctx.fill();
+
+        // Subtle diagonal territory hatch
+        ctx.save();
+        ctx.clip();
+        ctx.strokeStyle = boundary.color + "24";
+        ctx.lineWidth = 1;
+        const step = 16;
+        const maxSpan = 2000;
+        ctx.beginPath();
+        for (let d = -maxSpan; d < maxSpan; d += step) {
+          ctx.moveTo(d, 0);
+          ctx.lineTo(d + maxSpan, maxSpan);
+        }
+        ctx.stroke();
+        ctx.restore();
 
         // Animated dashed planimeter boundary loop
         ctx.strokeStyle = boundary.color;
@@ -1078,7 +1443,7 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Survey vertex pins
+        // Survey boundary corner pins
         for (const pt of boundary.points) {
           const px = pt.col * ts;
           const py = pt.row * ts;
@@ -1091,7 +1456,7 @@
           ctx.stroke();
         }
 
-        // Territory label at centroid
+        // Territory label badge
         const centroid = boundary.points.reduce(
           (acc, p) => ({ x: acc.x + p.col * ts, y: acc.y + p.row * ts }),
           { x: 0, y: 0 }
@@ -1102,7 +1467,7 @@
         ctx.font = "600 11px 'Segoe UI', sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+        ctx.fillStyle = "rgba(11, 17, 25, 0.82)";
         const labelW = ctx.measureText(boundary.label).width + 14;
         ctx.fillRect(centroid.x - labelW / 2, centroid.y - 10, labelW, 20);
         ctx.strokeStyle = boundary.color + "88";
@@ -1110,6 +1475,43 @@
         ctx.strokeRect(centroid.x - labelW / 2, centroid.y - 10, labelW, 20);
         ctx.fillStyle = boundary.color;
         ctx.fillText(boundary.label, centroid.x, centroid.y);
+        ctx.restore();
+      }
+    }
+
+    _drawRocks(ctx, rocks, ts) {
+      const sprite = this.assets.get("geothermalRock");
+      for (const rock of rocks) {
+        const cx = rock.col * ts;
+        const cy = rock.row * ts;
+        const size = ts * 0.72 * rock.scale;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        // Drop shadow
+        ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
+        ctx.beginPath();
+        ctx.ellipse(4, 6, size * 0.45, size * 0.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.rotate(rock.rot);
+        if (sprite) {
+          ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
+        } else {
+          ctx.fillStyle = "#334155";
+          ctx.strokeStyle = "#64748b";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(-size * 0.36, size * 0.24);
+          ctx.lineTo(-size * 0.42, -size * 0.08);
+          ctx.lineTo(-size * 0.12, -size * 0.38);
+          ctx.lineTo(size * 0.32, -size * 0.3);
+          ctx.lineTo(size * 0.42, size * 0.1);
+          ctx.lineTo(size * 0.18, size * 0.36);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
         ctx.restore();
       }
     }
@@ -1125,20 +1527,16 @@
         ctx.strokeStyle = `rgba(203, 213, 225, ${0.2 + pulse * 0.25})`;
         ctx.lineWidth = 1.25;
         ctx.beginPath();
-        ctx.arc(cx, cy, ts * 0.34 + pulse * 3, 0, Math.PI * 2);
+        ctx.arc(cx, cy, ts * 0.33 + pulse * 3, 0, Math.PI * 2);
         ctx.stroke();
 
         if (sprite) {
-          const size = ts * 0.78;
+          const size = ts * 0.76;
           ctx.drawImage(sprite, cx - size / 2, cy - size / 2, size, size);
         } else {
           ctx.fillStyle = "#334155";
           ctx.beginPath();
           ctx.ellipse(cx, cy + 4, 13, 8, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = "#0f172a";
-          ctx.beginPath();
-          ctx.ellipse(cx, cy + 4, 7, 4, 0, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
@@ -1150,12 +1548,12 @@
       for (const geyser of geysers) {
         const cx = (geyser.col + 0.5) * ts;
         const cy = (geyser.row + 0.5) * ts;
-        const wave = 0.5 + 0.5 * Math.sin(elapsed * 1.4 + geyser.phase);
+        const wave = 0.5 + 0.5 * Math.sin(elapsed * 1.5 + geyser.phase);
 
         ctx.save();
         // Expanding thermal pressure ring
-        ctx.strokeStyle = `rgba(56, 189, 248, ${0.22 + wave * 0.35})`;
-        ctx.lineWidth = 1.75;
+        ctx.strokeStyle = `rgba(56, 189, 248, ${0.24 + wave * 0.36})`;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.arc(cx, cy, ts * (0.42 + wave * 0.24), 0, Math.PI * 2);
         ctx.stroke();
@@ -1170,7 +1568,6 @@
           ctx.fill();
         }
 
-        // Geyser label tag
         ctx.font = "600 10px 'Cascadia Code', monospace";
         ctx.textAlign = "center";
         ctx.fillStyle = "#bae6fd";
@@ -1179,24 +1576,63 @@
       }
     }
 
-    _drawPlanimeterRigs(ctx, rigs, ts, elapsed) {
+    _drawWarningMarkers(ctx, warnings, ts, elapsed) {
+      const sprite = this.assets.get("warningMarker");
+      for (const w of warnings) {
+        const cx = (w.col + 0.5) * ts;
+        const cy = (w.row + 0.5) * ts;
+        const flash = 0.5 + 0.5 * Math.sin(elapsed * 4.5 + w.col);
+        const color = w.severity === "red" ? "239, 68, 68" : "245, 158, 11";
+
+        ctx.save();
+        // Pulsing hazard beacon ring
+        ctx.fillStyle = `rgba(${color}, ${0.09 + flash * 0.14})`;
+        ctx.strokeStyle = `rgba(${color}, ${0.45 + flash * 0.45})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, ts * 0.38, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        if (sprite) {
+          const size = ts * 0.5;
+          ctx.drawImage(sprite, cx - size / 2, cy - size / 2, size, size);
+        } else {
+          ctx.fillStyle = `rgb(${color})`;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 10);
+          ctx.lineTo(cx + 10, cy + 8);
+          ctx.lineTo(cx - 10, cy + 8);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        ctx.font = "700 8.5px 'Cascadia Code', monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = w.severity === "red" ? "#fca5a5" : "#fde68a";
+        ctx.fillText(w.label, cx, cy + ts * 0.45);
+        ctx.restore();
+      }
+    }
+
+    _drawPlanimeterMachines(ctx, rigs, ts, elapsed) {
       const sprite = this.assets.get("planimeterRig");
       for (const rig of rigs) {
         const cx = (rig.col + 0.5) * ts;
         const cy = (rig.row + 0.5) * ts;
 
         ctx.save();
-        // Calibration scan ring
-        ctx.strokeStyle = "rgba(245, 158, 11, 0.35)";
+        // Rotating calibration reticle
+        ctx.strokeStyle = "rgba(245, 158, 11, 0.4)";
         ctx.lineWidth = 1.25;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
-        ctx.arc(cx, cy, ts * 0.46, elapsed * 0.7, elapsed * 0.7 + Math.PI * 2);
+        ctx.arc(cx, cy, ts * 0.46, elapsed * 0.75, elapsed * 0.75 + Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
 
         if (sprite) {
-          const size = ts * 0.82;
+          const size = ts * 0.84;
           ctx.drawImage(sprite, cx - size / 2, cy - size / 2, size, size);
         } else {
           ctx.strokeStyle = "#f59e0b";
@@ -1209,11 +1645,27 @@
           ctx.stroke();
         }
 
-        // Rig callsign
+        // Articulated planimeter tracer arm
+        const armAngle = rig.angle + Math.sin(elapsed * 0.9 + rig.col) * 0.2;
+        const armLen = ts * 0.36;
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(armAngle) * armLen, cy + Math.sin(armAngle) * armLen);
+        ctx.stroke();
+
+        // Battery assignment LED (A = emerald, B = amber)
+        ctx.fillStyle = rig.battery === "B" ? "#fbbf24" : "#34d399";
+        ctx.beginPath();
+        ctx.arc(cx + 10, cy + 9, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Machine callsign
         ctx.font = "700 10px 'Cascadia Code', monospace";
         ctx.textAlign = "center";
-        ctx.fillStyle = "#fcd34d";
-        ctx.fillText(rig.label, cx, cy - ts * 0.42);
+        ctx.fillStyle = "#fde68a";
+        ctx.fillText(rig.label, cx, cy - ts * 0.43);
         ctx.restore();
       }
     }
@@ -1221,17 +1673,43 @@
     _drawParticles(ctx, particles) {
       for (const p of particles) {
         const t = p.life / p.maxLife;
-        const alpha = (1 - t) * 0.45;
+        const alpha = (1 - t) * (p.alphaMax || 0.42);
         ctx.fillStyle = `rgba(${p.color}, ${alpha.toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
         ctx.fill();
       }
     }
+
+    _drawSteamClouds(ctx, clouds, elapsed) {
+      for (const cloud of clouds) {
+        const breath = 1 + 0.06 * Math.sin(elapsed * 0.8 + cloud.phase);
+        const rx = cloud.rx * breath;
+        const ry = cloud.ry * breath;
+
+        ctx.save();
+        const grad = ctx.createRadialGradient(
+          cloud.x,
+          cloud.y,
+          4,
+          cloud.x,
+          cloud.y,
+          Math.max(rx, ry)
+        );
+        grad.addColorStop(0, `rgba(241, 245, 249, ${(cloud.opacity * 1.4).toFixed(3)})`);
+        grad.addColorStop(0.6, `rgba(203, 213, 225, ${cloud.opacity.toFixed(3)})`);
+        grad.addColorStop(1, "rgba(203, 213, 225, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(cloud.x, cloud.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
   }
 
   /* =========================================================================
-   * 9. HUD & Input Controller
+   * 9. HUD Controller
    * ========================================================================= */
   class HUDController {
     constructor(engine) {
@@ -1242,23 +1720,37 @@
         nextLevelBtn: document.getElementById("nextLevelBtn"),
         toggleGridBtn: document.getElementById("toggleGridBtn"),
         toggleBoundsBtn: document.getElementById("toggleBoundsBtn"),
+        toggleWarningsBtn: document.getElementById("toggleWarningsBtn"),
         toggleAudioBtn: document.getElementById("toggleAudioBtn"),
         resetViewBtn: document.getElementById("resetViewBtn"),
+        levelIndexPill: document.getElementById("levelIndexPill"),
+        hudLevelName: document.getElementById("hudLevelName"),
+        hudCapturedPct: document.getElementById("hudCapturedPct"),
+        hudCapturedArea: document.getElementById("hudCapturedArea"),
+        hudTargetArea: document.getElementById("hudTargetArea"),
+        territoryBar: document.getElementById("territoryBar"),
+        hudBatteryAVal: document.getElementById("hudBatteryAVal"),
+        batteryABar: document.getElementById("batteryABar"),
+        hudBatteryBVal: document.getElementById("hudBatteryBVal"),
+        batteryBBar: document.getElementById("batteryBBar"),
+        hudPressureVal: document.getElementById("hudPressureVal"),
+        pressureBar: document.getElementById("pressureBar"),
         sectorStatusText: document.getElementById("sectorStatusText"),
         hoverTileText: document.getElementById("hoverTileText"),
         hoverTerrainText: document.getElementById("hoverTerrainText"),
-        levelIndexPill: document.getElementById("levelIndexPill"),
+        sectorCodePill: document.getElementById("sectorCodePill"),
         levelTitle: document.getElementById("levelTitle"),
         levelDescription: document.getElementById("levelDescription"),
         metricGrid: document.getElementById("metricGrid"),
         metricGeysers: document.getElementById("metricGeysers"),
-        metricVents: document.getElementById("metricVents"),
+        metricSprings: document.getElementById("metricSprings"),
         metricRigs: document.getElementById("metricRigs"),
+        metricRocks: document.getElementById("metricRocks"),
+        metricWarnings: document.getElementById("metricWarnings"),
       };
     }
 
     bind(levels) {
-      // Populate 10-level selector
       this.el.levelSelect.innerHTML = "";
       levels.forEach((bp, idx) => {
         const option = document.createElement("option");
@@ -1289,6 +1781,11 @@
         this._syncToggleBtn(this.el.toggleBoundsBtn, active);
       });
 
+      this.el.toggleWarningsBtn.addEventListener("click", () => {
+        const active = this.engine.toggleOption("showWarnings");
+        this._syncToggleBtn(this.el.toggleWarningsBtn, active);
+      });
+
       this.el.toggleAudioBtn.addEventListener("click", () => {
         const muted = this.engine.audio.toggleMute();
         this.el.toggleAudioBtn.classList.toggle("active", !muted);
@@ -1308,19 +1805,46 @@
 
     updateLevelInfo(index, total, levelState) {
       const bp = levelState.blueprint;
+      const tel = levelState.telemetry;
+      const pct = Math.min(100, Math.round((tel.capturedArea / Math.max(1, tel.targetArea)) * 100));
+
       this.el.levelSelect.value = String(index);
       this.el.levelIndexPill.textContent = `LVL ${String(bp.id).padStart(2, "0")}/${String(total).padStart(2, "0")}`;
+      this.el.hudLevelName.textContent = bp.name;
+
+      this.el.hudCapturedArea.textContent = `${tel.capturedArea.toFixed(1)} m²`;
+      this.el.hudTargetArea.textContent = `${tel.targetArea.toFixed(1)} m²`;
+      this.el.hudCapturedPct.textContent = `${pct}%`;
+      this.el.territoryBar.style.width = `${pct}%`;
+
+      this.el.hudBatteryAVal.textContent = `${tel.batteryA}%`;
+      this.el.batteryABar.style.width = `${tel.batteryA}%`;
+      this.el.hudBatteryBVal.textContent = `${tel.batteryB}%`;
+      this.el.batteryBBar.style.width = `${tel.batteryB}%`;
+
+      this.updatePressure(tel.currentPressure);
+
+      this.el.sectorCodePill.textContent = bp.code;
       this.el.levelTitle.textContent = bp.name;
       this.el.levelDescription.textContent = bp.description;
-      this.el.sectorStatusText.textContent = `${bp.code} • ${bp.name} (Render Scaffold)`;
+      this.el.sectorStatusText.textContent = `${bp.code} • ${bp.name}`;
 
       this.el.metricGrid.textContent = `${bp.cols} × ${bp.rows}`;
       this.el.metricGeysers.textContent = String(levelState.geysers.length);
-      this.el.metricVents.textContent = String(levelState.vents.length);
+      this.el.metricSprings.textContent = String(levelState.hotSprings.length);
       this.el.metricRigs.textContent = String(levelState.rigs.length);
+      this.el.metricRocks.textContent = String(levelState.rocks.length);
+      this.el.metricWarnings.textContent = String(levelState.warnings.length);
 
       this.el.prevLevelBtn.disabled = index <= 0;
       this.el.nextLevelBtn.disabled = index >= total - 1;
+    }
+
+    updatePressure(kpa) {
+      const rounded = Math.round(kpa);
+      const pct = Math.max(0, Math.min(100, (rounded / ENGINE_CONFIG.maxPressureKpa) * 100));
+      this.el.hudPressureVal.textContent = `${rounded} kPa`;
+      this.el.pressureBar.style.width = `${pct.toFixed(1)}%`;
     }
 
     updateHover(tile) {
@@ -1341,12 +1865,13 @@
   class GameEngine {
     constructor() {
       this.canvas = document.getElementById("gameCanvas");
+      this.viewportEl = document.getElementById("canvasViewport");
       this.assets = new AssetManager();
       this.audio = new AudioSystem();
       this.levels = new LevelRegistry(LEVEL_BLUEPRINTS);
       this.camera = new CameraController();
-      this.particles = new ParticleSystem();
-      this.renderer = new CanvasRenderer(this.canvas, this.assets);
+      this.steam = new SteamSystem();
+      this.renderer = new CanvasRenderer(this.canvas, this.viewportEl, this.assets);
       this.hud = new HUDController(this);
 
       this.currentLevelIndex = 0;
@@ -1355,6 +1880,7 @@
       this.options = {
         showGrid: true,
         showBoundaries: true,
+        showWarnings: true,
       };
 
       this.elapsed = 0;
@@ -1362,16 +1888,14 @@
       this.isDragging = false;
       this.dragStart = { x: 0, y: 0 };
       this.cameraStart = { x: 0, y: 0 };
+      this._lastHudPressureUpdate = 0;
     }
 
     async init() {
       this.renderer.resize();
       this.hud.bind(this.levels.getAll());
       this._bindCanvasEvents();
-      window.addEventListener("resize", () => {
-        this.renderer.resize();
-        this.resetCamera();
-      });
+      this._bindResizeEvents();
 
       await this.assets.loadAll();
       this.loadLevel(0);
@@ -1379,11 +1903,33 @@
       requestAnimationFrame((ts) => this._loop(ts));
     }
 
+    _bindResizeEvents() {
+      const handleResize = () => {
+        const { prevW, prevH, width, height } = this.renderer.resize();
+        if (this.levelState) {
+          this.camera.realignOnResize(
+            prevW,
+            prevH,
+            width,
+            height,
+            this.levelState.grid.cols,
+            this.levelState.grid.rows
+          );
+        }
+      };
+
+      window.addEventListener("resize", handleResize);
+      if (typeof ResizeObserver !== "undefined" && this.viewportEl) {
+        this._resizeObserver = new ResizeObserver(handleResize);
+        this._resizeObserver.observe(this.viewportEl);
+      }
+    }
+
     loadLevel(index) {
       const clamped = Math.max(0, Math.min(this.levels.getCount() - 1, index));
       this.currentLevelIndex = clamped;
       this.levelState = this.levels.instantiateLevel(clamped);
-      this.particles.clear();
+      this.steam.clear();
       this.hoverTile = null;
       this.resetCamera();
       this.hud.updateLevelInfo(clamped, this.levels.getCount(), this.levelState);
@@ -1402,6 +1948,7 @@
 
     resetCamera() {
       if (!this.levelState) return;
+      this.camera.userAdjusted = false;
       this.camera.fitToGrid(
         this.levelState.grid.cols,
         this.levelState.grid.rows,
@@ -1423,8 +1970,13 @@
         const sy = e.clientY - rect.top;
 
         if (this.isDragging) {
-          this.camera.x = this.cameraStart.x + (e.clientX - this.dragStart.x);
-          this.camera.y = this.cameraStart.y + (e.clientY - this.dragStart.y);
+          const dx = e.clientX - this.dragStart.x;
+          const dy = e.clientY - this.dragStart.y;
+          if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+            this.camera.userAdjusted = true;
+          }
+          this.camera.x = this.cameraStart.x + dx;
+          this.camera.y = this.cameraStart.y + dy;
         }
 
         if (
@@ -1469,12 +2021,23 @@
       this.lastTime = timestamp;
       this.elapsed += dt;
 
-      this.particles.update(dt, this.levelState, this.elapsed);
+      if (this.levelState) {
+        this.steam.update(dt, this.levelState, this.elapsed);
+
+        // Oscillate eruption pressure around level baseline in sync with thermal cycle
+        const tel = this.levelState.telemetry;
+        const wave = Math.sin(this.elapsed * 1.1) * 14 + Math.sin(this.elapsed * 2.3) * 6;
+        tel.currentPressure = Math.max(40, Math.min(ENGINE_CONFIG.maxPressureKpa, tel.basePressure + wave));
+        if (this.elapsed - this._lastHudPressureUpdate >= 0.12) {
+          this._lastHudPressureUpdate = this.elapsed;
+          this.hud.updatePressure(tel.currentPressure);
+        }
+      }
 
       this.renderer.render({
         level: this.levelState,
         camera: this.camera,
-        particles: this.particles.particles,
+        particles: this.steam.particles,
         hoverTile: this.hoverTile,
         options: this.options,
         elapsed: this.elapsed,
@@ -1485,7 +2048,7 @@
   }
 
   /* =========================================================================
-   * Bootstrap & Global Debug Handle
+   * Bootstrap
    * ========================================================================= */
   window.addEventListener("DOMContentLoaded", () => {
     const engine = new GameEngine();

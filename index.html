@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Geyser Planimeter — Geothermal Strategy Engine</title>
+  <title>Geyser Planimeter — Geothermal Strategy Environment</title>
   <link rel="icon" type="image/svg+xml" href="assets/emblem.svg" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Telemetry & Level Control Bar -->
+    <!-- Top Header & Level Controls -->
     <header class="hud-header">
       <div class="brand">
         <img src="assets/emblem.svg" alt="Geyser Planimeter Emblem" class="brand-emblem" />
@@ -20,7 +20,7 @@
       </div>
 
       <div class="level-toolbar" aria-label="Level Selection">
-        <label for="levelSelect" class="toolbar-label">Basin Sector</label>
+        <span class="toolbar-label">Level</span>
         <button id="prevLevelBtn" class="btn-icon" type="button" title="Previous Level" aria-label="Previous Level">&lsaquo;</button>
         <select id="levelSelect" class="level-select" aria-label="Select Level (1-10)"></select>
         <button id="nextLevelBtn" class="btn-icon" type="button" title="Next Level" aria-label="Next Level">&rsaquo;</button>
@@ -29,17 +29,72 @@
       <div class="hud-controls">
         <button id="toggleGridBtn" class="btn-toggle active" type="button" aria-pressed="true">Grid</button>
         <button id="toggleBoundsBtn" class="btn-toggle active" type="button" aria-pressed="true">Boundaries</button>
+        <button id="toggleWarningsBtn" class="btn-toggle active" type="button" aria-pressed="true">Warnings</button>
         <button id="toggleAudioBtn" class="btn-toggle" type="button" aria-pressed="false">Audio: Muted</button>
-        <button id="resetViewBtn" class="btn-secondary" type="button">Reset View</button>
+        <button id="resetViewBtn" class="btn-secondary" type="button">Fit Grid</button>
       </div>
     </header>
 
-    <!-- Main Stage: Canvas Viewport + Survey Inspector -->
+    <!-- Primary Strategy HUD Telemetry Strip -->
+    <section class="telemetry-hud" aria-label="Strategy HUD">
+      <div class="hud-widget hud-level">
+        <div class="hud-label-row">
+          <span class="hud-label">Current Level</span>
+          <span class="pill" id="levelIndexPill">LVL 01/10</span>
+        </div>
+        <div class="hud-value" id="hudLevelName">Upper Sinter Terrace</div>
+      </div>
+
+      <div class="hud-widget hud-territory">
+        <div class="hud-label-row">
+          <span class="hud-label">Captured Territory</span>
+          <span class="hud-subvalue" id="hudCapturedPct">0%</span>
+        </div>
+        <div class="hud-value-pair">
+          <span class="hud-value" id="hudCapturedArea">0.0 m²</span>
+          <span class="hud-target">Target: <strong id="hudTargetArea">0.0 m²</strong></span>
+        </div>
+        <div class="meter-track">
+          <div class="meter-fill territory-fill" id="territoryBar" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <div class="hud-widget hud-battery">
+        <div class="hud-label-row">
+          <span class="hud-label">Battery A</span>
+          <span class="hud-value-sm" id="hudBatteryAVal">100%</span>
+        </div>
+        <div class="meter-track">
+          <div class="meter-fill battery-a-fill" id="batteryABar" style="width: 100%;"></div>
+        </div>
+      </div>
+
+      <div class="hud-widget hud-battery">
+        <div class="hud-label-row">
+          <span class="hud-label">Battery B</span>
+          <span class="hud-value-sm" id="hudBatteryBVal">100%</span>
+        </div>
+        <div class="meter-track">
+          <div class="meter-fill battery-b-fill" id="batteryBBar" style="width: 100%;"></div>
+        </div>
+      </div>
+
+      <div class="hud-widget hud-pressure">
+        <div class="hud-label-row">
+          <span class="hud-label">Eruption Pressure</span>
+          <span class="hud-value-sm pressure-readout" id="hudPressureVal">0 kPa</span>
+        </div>
+        <div class="meter-track">
+          <div class="meter-fill pressure-fill" id="pressureBar" style="width: 0%;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Stage: Responsive Canvas Viewport + Basin Inspector -->
     <main class="stage">
-      <section class="canvas-viewport" aria-label="Geothermal Basin Canvas">
+      <section class="canvas-viewport" id="canvasViewport" aria-label="Geothermal Basin Canvas">
         <canvas id="gameCanvas"></canvas>
 
-        <!-- Floating Corner Readouts -->
         <div class="viewport-badge top-left" id="sectorBadge">
           <span class="pulse-dot"></span>
           <span id="sectorStatusText">Initializing Basin...</span>
@@ -62,7 +117,7 @@
         <div class="panel-card">
           <div class="card-header">
             <h2>Sector Brief</h2>
-            <span class="pill" id="levelIndexPill">LVL 01/10</span>
+            <span class="pill" id="sectorCodePill">SEC-01</span>
           </div>
           <h3 id="levelTitle" class="level-title">Basin Loading...</h3>
           <p id="levelDescription" class="level-description"></p>
@@ -72,16 +127,24 @@
               <dd id="metricGrid">--</dd>
             </div>
             <div class="metric">
-              <dt>Geysers</dt>
+              <dt>Geyser Vents</dt>
               <dd id="metricGeysers">--</dd>
             </div>
             <div class="metric">
-              <dt>Steam Vents</dt>
-              <dd id="metricVents">--</dd>
+              <dt>Hot Springs</dt>
+              <dd id="metricSprings">--</dd>
             </div>
             <div class="metric">
-              <dt>Planimeter Rigs</dt>
+              <dt>Planimeters</dt>
               <dd id="metricRigs">--</dd>
+            </div>
+            <div class="metric">
+              <dt>Basalt Rocks</dt>
+              <dd id="metricRocks">--</dd>
+            </div>
+            <div class="metric">
+              <dt>Hazard Markers</dt>
+              <dd id="metricWarnings">--</dd>
             </div>
           </dl>
         </div>
@@ -91,29 +154,21 @@
             <h2>Basin Legend</h2>
           </div>
           <ul class="legend-list">
-            <li><span class="swatch geyser"></span>Active Geyser (Thermal Core)</li>
-            <li><span class="swatch vent"></span>Steam Vent (Fumarole)</li>
-            <li><span class="swatch rig"></span>Planimeter Rig (Survey Anchor)</li>
+            <li><span class="swatch geyser"></span>Geyser Vent &amp; Thermal Cone</li>
+            <li><span class="swatch spring"></span>Hot Spring Pool</li>
+            <li><span class="swatch rock"></span>Geothermal Basalt Rock</li>
+            <li><span class="swatch steam"></span>Drifting Steam Cloud</li>
+            <li><span class="swatch rig"></span>Planimeter Machine</li>
             <li><span class="swatch boundary"></span>Territory Boundary Loop</li>
+            <li><span class="swatch warning"></span>Geothermal Warning Marker</li>
           </ul>
           <hr class="panel-divider" />
           <ul class="legend-list terrain-legend">
             <li><span class="tile-swatch sinter"></span>Silica Sinter</li>
             <li><span class="tile-swatch basalt"></span>Fractured Basalt</li>
             <li><span class="tile-swatch sulfur"></span>Sulfur Crust</li>
-            <li><span class="tile-swatch pool"></span>Mineral Pool</li>
             <li><span class="tile-swatch thin"></span>Thin Thermal Crust</li>
           </ul>
-        </div>
-
-        <div class="panel-card status-card">
-          <div class="card-header">
-            <h2>Engine State</h2>
-          </div>
-          <p class="engine-note">
-            Canvas renderer, asset registry, and 10-level geothermal basin architecture are active.
-            Full strategy mechanics (rig deployment, loop closing, and thermal pressure rules) are staged for future implementation.
-          </p>
         </div>
       </aside>
     </main>
