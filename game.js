@@ -573,6 +573,48 @@
     }
 
     /**
+     * Checks whether two cells are connected via 4-neighbor traversal
+     * within `allowedStates` (used to verify anchored closed boundary loops).
+     */
+    areCellsConnected(colA, rowA, colB, rowB, allowedStates) {
+      if (!this.isInBounds(colA, rowA) || !this.isInBounds(colB, rowB)) return false;
+      if (colA === colB && rowA === rowB) return true;
+      const startState = this.tiles[rowA][colA].state;
+      const endState = this.tiles[rowB][colB].state;
+      if (!allowedStates.includes(startState) || !allowedStates.includes(endState)) {
+        return false;
+      }
+
+      const visited = new Uint8Array(this.cols * this.rows);
+      const queue = [rowA * this.cols + colA];
+      visited[queue[0]] = 1;
+      let head = 0;
+
+      while (head < queue.length) {
+        const idx = queue[head++];
+        const cx = idx % this.cols;
+        const cy = (idx - cx) / this.cols;
+        const neighbors = [
+          [cx + 1, cy],
+          [cx - 1, cy],
+          [cx, cy + 1],
+          [cx, cy - 1],
+        ];
+        for (const [nx, ny] of neighbors) {
+          if (!this.isInBounds(nx, ny)) continue;
+          if (nx === colB && ny === rowB) return true;
+          const nIdx = ny * this.cols + nx;
+          if (visited[nIdx]) continue;
+          if (allowedStates.includes(this.tiles[ny][nx].state)) {
+            visited[nIdx] = 1;
+            queue.push(nIdx);
+          }
+        }
+      }
+      return false;
+    }
+
+    /**
      * Computes outer perimeter segments in world coordinates for all cells
      * matching `targetState` (default: Player territory).
      */
@@ -1014,8 +1056,8 @@
           color: "#38bdf8",
           points: [
             { col: 2, row: 1.5 },
-            { col: 14.5, row: 1.5 },
-            { col: 14.5, row: 4.5 },
+            { col: 7.5, row: 1.5 },
+            { col: 7.5, row: 4.5 },
             { col: 2, row: 4.5 },
           ],
         },
@@ -1024,8 +1066,8 @@
           color: "#34d399",
           points: [
             { col: 4.5, row: 7.5 },
-            { col: 13, row: 7.5 },
-            { col: 13, row: 10.5 },
+            { col: 9.5, row: 7.5 },
+            { col: 9.5, row: 10.5 },
             { col: 4.5, row: 10.5 },
           ],
         },
@@ -1095,10 +1137,10 @@
           label: "Caldera Ring",
           color: "#38bdf8",
           points: [
-            { col: 3, row: 2 },
-            { col: 15, row: 2 },
-            { col: 15, row: 10.5 },
-            { col: 3, row: 10.5 },
+            { col: 2, row: 2 },
+            { col: 6, row: 2 },
+            { col: 6, row: 6 },
+            { col: 2, row: 6 },
           ],
         },
       ],
@@ -1249,14 +1291,10 @@
           label: "Outer Rim",
           color: "#38bdf8",
           points: [
-            { col: 4, row: 3.5 },
-            { col: 10, row: 2 },
-            { col: 16, row: 3.5 },
-            { col: 17, row: 7 },
-            { col: 16, row: 10.5 },
-            { col: 10, row: 12 },
-            { col: 4, row: 10.5 },
-            { col: 3, row: 7 },
+            { col: 2.5, row: 5.5 },
+            { col: 6.5, row: 5.5 },
+            { col: 6.5, row: 9.5 },
+            { col: 2.5, row: 9.5 },
           ],
         },
       ],
@@ -1523,20 +1561,20 @@
           label: "Western Claim",
           color: "#38bdf8",
           points: [
-            { col: 2.5, row: 2.5 },
-            { col: 9.5, row: 2.5 },
-            { col: 9.5, row: 13.5 },
-            { col: 2.5, row: 13.5 },
+            { col: 2, row: 2 },
+            { col: 6, row: 2 },
+            { col: 6, row: 7 },
+            { col: 2, row: 7 },
           ],
         },
         {
           label: "Eastern Claim",
           color: "#34d399",
           points: [
-            { col: 14.5, row: 2.5 },
-            { col: 21.5, row: 2.5 },
-            { col: 21.5, row: 13.5 },
-            { col: 14.5, row: 13.5 },
+            { col: 18, row: 9 },
+            { col: 22, row: 9 },
+            { col: 22, row: 14 },
+            { col: 18, row: 14 },
           ],
         },
       ],
@@ -1775,8 +1813,29 @@
       this.activePath = []; // [{ col, row, isTurn }]
       this.wheelTracks = []; // [{ x1, y1, x2, y2, age, maxAge }]
       this.effects = []; // [{ type, col, row, age, maxAge, label }]
+      this.capturedFlashes = []; // [{ col, row, age, maxAge }]
       this._steamEmitAccum = 0;
       this._turnFlashTimer = 0;
+    }
+
+    invalidateActiveTrace(grid, reason = "INVALID TRACE") {
+      if (this.activePath.length === 0) return;
+      const last = this.activePath[this.activePath.length - 1];
+      this.effects.push({
+        type: "blocked",
+        col: last.col,
+        row: last.row,
+        age: 0,
+        maxAge: 0.75,
+        label: reason,
+      });
+      if (grid) {
+        const pos = grid.gridToWorldCenter(last.col, last.row);
+        this.steam.spawnRigPuff(pos.x, pos.y, 0, -18, true);
+      }
+      this.activePath.length = 0;
+      this.queuedDirs.length = 0;
+      this.audio.playPing(210);
     }
 
     getWorldPosition(cellSize) {
@@ -1842,6 +1901,22 @@
         this.wheelTracks[i].age += dt;
         if (this.wheelTracks[i].age >= this.wheelTracks[i].maxAge) {
           this.wheelTracks.splice(i, 1);
+        }
+      }
+      for (let i = this.capturedFlashes.length - 1; i >= 0; i--) {
+        this.capturedFlashes[i].age += dt;
+        if (this.capturedFlashes[i].age >= this.capturedFlashes[i].maxAge) {
+          this.capturedFlashes.splice(i, 1);
+        }
+      }
+
+      // Prevent compromised traces: if steam blocks any active trace cell, invalidate trace
+      if (this.activePath.length > 0) {
+        for (const node of this.activePath) {
+          if (grid.getCellState(node.col, node.row) === CELL_STATES.STEAM_BLOCKED) {
+            this.invalidateActiveTrace(grid, "STEAM RUPTURE");
+            break;
+          }
         }
       }
 
@@ -1996,21 +2071,36 @@
         }
       }
 
-      // 3. Reached a Safe zone or Player territory boundary point -> close & claim!
+      // 3. Reached a Safe zone or Player territory boundary point -> validate & claim!
       if (isSafeAnchor) {
-        this.activePath.push({ col: this.col, row: this.row, isTurn: false });
-        const gainedArea = this._captureBoundaryLoop(grid, this.activePath, true);
+        const candidatePath = [...this.activePath, { col: this.col, row: this.row, isTurn: false }];
+        const evaluation = this.validateAndEvaluateBoundary(grid, candidatePath, "anchored");
         this.activePath.length = 0;
+
+        if (!evaluation.valid) {
+          this.effects.push({
+            type: "blocked",
+            col: this.col,
+            row: this.row,
+            age: 0,
+            maxAge: 0.8,
+            label: evaluation.reasonCode,
+          });
+          this.audio.playPing(220);
+          return;
+        }
+
+        const gainedArea = this.commitCapturedCells(grid, evaluation);
         this.effects.push({
           type: "boundary",
           col: this.col,
           row: this.row,
           age: 0,
-          maxAge: 0.9,
-          label: gainedArea > 0 ? `+${gainedArea.toFixed(1)} m²` : "BOUNDARY",
+          maxAge: 0.95,
+          label: `+${gainedArea.toFixed(1)} m²`,
         });
         this.audio.playPing(740);
-        if (onTerritoryCaptured) onTerritoryCaptured(gainedArea);
+        if (onTerritoryCaptured) onTerritoryCaptured(gainedArea, evaluation);
         return;
       }
 
@@ -2018,21 +2108,36 @@
       const loopIdx = this.activePath.findIndex(
         (n) => n.col === this.col && n.row === this.row
       );
-      if (loopIdx !== -1 && this.activePath.length - loopIdx >= 4) {
+      if (loopIdx !== -1) {
         const closedCycle = this.activePath.slice(loopIdx);
         closedCycle.push({ col: this.col, row: this.row, isTurn: false });
-        const gainedArea = this._captureBoundaryLoop(grid, closedCycle, false);
+        const evaluation = this.validateAndEvaluateBoundary(grid, closedCycle, "self-loop");
         this.activePath.length = 0;
+
+        if (!evaluation.valid) {
+          this.effects.push({
+            type: "blocked",
+            col: this.col,
+            row: this.row,
+            age: 0,
+            maxAge: 0.8,
+            label: evaluation.reasonCode,
+          });
+          this.audio.playPing(220);
+          return;
+        }
+
+        const gainedArea = this.commitCapturedCells(grid, evaluation);
         this.effects.push({
           type: "boundary",
           col: this.col,
           row: this.row,
           age: 0,
-          maxAge: 0.9,
-          label: gainedArea > 0 ? `+${gainedArea.toFixed(1)} m²` : "LOOP",
+          maxAge: 0.95,
+          label: `+${gainedArea.toFixed(1)} m²`,
         });
         this.audio.playPing(740);
-        if (onTerritoryCaptured) onTerritoryCaptured(gainedArea);
+        if (onTerritoryCaptured) onTerritoryCaptured(gainedArea, evaluation);
         return;
       }
 
@@ -2041,10 +2146,71 @@
     }
 
     /**
-     * Claims traced path cells and any interior cells enclosed by the loop
-     * via padded exterior flood-fill. Returns newly captured area in m².
+     * Validates a closed boundary trace and calculates the exact enclosed
+     * grid cells and area in m² before any territory is modified.
+     *
+     * @param {TerritoryGrid} grid
+     * @param {Array<{col:number, row:number}>} pathCells
+     * @param {"anchored"|"self-loop"} mode
      */
-    _captureBoundaryLoop(grid, pathCells, includeExistingTerritoryWalls) {
+    validateAndEvaluateBoundary(grid, pathCells, mode = "anchored") {
+      if (!pathCells || pathCells.length < 3) {
+        return {
+          valid: false,
+          reasonCode: "TOO SHORT",
+          reason: "Trace is too short to form a closed boundary.",
+          capturedCells: [],
+          enclosedAreaSqMeters: 0,
+        };
+      }
+
+      // Ensure no cell on the trace became steam-blocked or geyser-blocked
+      for (const p of pathCells) {
+        const st = grid.getCellState(p.col, p.row);
+        if (!st || st === CELL_STATES.STEAM_BLOCKED || st === CELL_STATES.GEYSER_ZONE) {
+          return {
+            valid: false,
+            reasonCode: "BLOCKED PATH",
+            reason: "Boundary trace crossed an obstructed or steam-blocked cell.",
+            capturedCells: [],
+            enclosedAreaSqMeters: 0,
+          };
+        }
+      }
+
+      if (mode === "anchored") {
+        const start = pathCells[0];
+        const end = pathCells[pathCells.length - 1];
+        const connected = grid.areCellsConnected(
+          start.col,
+          start.row,
+          end.col,
+          end.row,
+          [CELL_STATES.SAFE_ZONE, CELL_STATES.PLAYER_TERRITORY]
+        );
+        if (!connected) {
+          return {
+            valid: false,
+            reasonCode: "UNCLOSED",
+            reason: "Open bridge between disconnected zones does not form a closed boundary.",
+            capturedCells: [],
+            enclosedAreaSqMeters: 0,
+          };
+        }
+      } else {
+        // Self-loop must contain at least 4 distinct perimeter steps
+        if (pathCells.length - 1 < 4) {
+          return {
+            valid: false,
+            reasonCode: "INVALID LOOP",
+            reason: "Self-loop must contain at least 4 steps around a territory unit.",
+            capturedCells: [],
+            enclosedAreaSqMeters: 0,
+          };
+        }
+      }
+
+      // Compute exact enclosed cells using padded exterior flood-fill
       const cols = grid.cols;
       const rows = grid.rows;
       const padW = cols + 2;
@@ -2059,7 +2225,7 @@
         }
       }
 
-      if (includeExistingTerritoryWalls) {
+      if (mode === "anchored") {
         for (let r = 0; r < rows; r++) {
           for (let c = 0; c < cols; c++) {
             const st = grid.getCellState(c, r);
@@ -2073,7 +2239,6 @@
         }
       }
 
-      // BFS flood fill from padded exterior (0, 0)
       const visited = new Uint8Array(padW * padH);
       const queue = [0];
       visited[0] = 1;
@@ -2096,7 +2261,9 @@
         }
       }
 
-      let newlyClaimedCells = 0;
+      const capturedCells = [];
+      let interiorCellCount = 0;
+
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           const pIdx = (r + 1) * padW + (c + 1);
@@ -2104,18 +2271,71 @@
           const enclosed = !visited[pIdx];
           if (!onPath && !enclosed) continue;
 
+          if (!onPath && enclosed) {
+            interiorCellCount++;
+          }
+
           const curState = grid.getCellState(c, r);
           if (
             curState === CELL_STATES.UNCLAIMED ||
             (onPath && curState === CELL_STATES.HAZARD_ZONE)
           ) {
-            grid.setCellState(c, r, CELL_STATES.PLAYER_TERRITORY);
-            newlyClaimedCells++;
+            capturedCells.push({ col: c, row: r });
           }
         }
       }
 
-      return newlyClaimedCells * grid.cellAreaSqMeters;
+      if (capturedCells.length === 0) {
+        return {
+          valid: false,
+          reasonCode: "0 AREA",
+          reason: "Boundary enclosed zero claimable grid cells.",
+          capturedCells: [],
+          enclosedAreaSqMeters: 0,
+        };
+      }
+
+      // Self-loops must enclose an interior cell or form at least a 2x2 unit (4 cells)
+      if (mode === "self-loop" && interiorCellCount === 0 && capturedCells.length < 4) {
+        return {
+          valid: false,
+          reasonCode: "INVALID UNIT",
+          reason: "Closed loop did not enclose a valid territory unit.",
+          capturedCells: [],
+          enclosedAreaSqMeters: 0,
+        };
+      }
+
+      const enclosedAreaSqMeters = capturedCells.length * grid.cellAreaSqMeters;
+      return {
+        valid: true,
+        reasonCode: "VALID",
+        reason: "",
+        capturedCells,
+        interiorCellCount,
+        enclosedAreaSqMeters,
+      };
+    }
+
+    /**
+     * Commits validated grid cells into Player territory and triggers cell flash FX.
+     * Area is always computed from actual grid cells.
+     */
+    commitCapturedCells(grid, evaluation) {
+      if (!evaluation || !evaluation.valid) return 0;
+      let committedCount = 0;
+      for (const cell of evaluation.capturedCells) {
+        if (grid.setCellState(cell.col, cell.row, CELL_STATES.PLAYER_TERRITORY)) {
+          committedCount++;
+          this.capturedFlashes.push({
+            col: cell.col,
+            row: cell.row,
+            age: 0,
+            maxAge: 0.75,
+          });
+        }
+      }
+      return committedCount * grid.cellAreaSqMeters;
     }
   }
 
@@ -2235,10 +2455,10 @@
       }
       if (options.showBoundaries) {
         this._drawGridTerritoryBoundaries(ctx, level.grid, animTime);
-        this._drawBoundaries(ctx, level.boundaries, ts, animTime);
       }
 
       if (playerRig) {
+        this._drawCapturedCellFlashes(ctx, playerRig, ts);
         this._drawWheelTracks(ctx, playerRig);
         this._drawBoundaryPath(ctx, playerRig, ts, animTime);
       }
@@ -2724,6 +2944,23 @@
         ctx.fillText(rig.label, cx, cy - ts * 0.43);
         ctx.restore();
       }
+    }
+
+    _drawCapturedCellFlashes(ctx, playerRig, ts) {
+      if (!playerRig.capturedFlashes || playerRig.capturedFlashes.length === 0) return;
+      ctx.save();
+      for (const fl of playerRig.capturedFlashes) {
+        const t = fl.age / fl.maxAge;
+        const alpha = Math.max(0, (1 - t) * 0.55);
+        const x = fl.col * ts;
+        const y = fl.row * ts;
+        ctx.fillStyle = `rgba(52, 211, 153, ${alpha.toFixed(3)})`;
+        ctx.fillRect(x + 1, y + 1, ts - 2, ts - 2);
+        ctx.strokeStyle = `rgba(110, 231, 183, ${(alpha * 1.4).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 2, y + 2, ts - 4, ts - 4);
+      }
+      ctx.restore();
     }
 
     _drawWheelTracks(ctx, playerRig) {
@@ -3373,6 +3610,7 @@
       this.dragStart = { x: 0, y: 0 };
       this.cameraStart = { x: 0, y: 0 };
       this._lastHudSyncTime = 0;
+      this._pendingCompleteTimer = null;
     }
 
     async init() {
@@ -3423,6 +3661,7 @@
       this.playerRig.reset(startRig.col, startRig.row);
       this.hoverTile = null;
       this._lastHudSyncTime = 0;
+      this._pendingCompleteTimer = null;
       this.resetCamera();
       this.hud.updateLevelMetadata(clamped, this.levels.getCount(), this.levelState);
       this.hud.updateHover(null);
@@ -3775,10 +4014,27 @@
       this.playerRig.update(dt, this.levelState, () => {
         gp.capturedArea = grid.calculateTerritoryAreaSqMeters();
         this.hud.updateLiveGameplayHUD(this.levelState);
+        if (
+          this._pendingCompleteTimer === null &&
+          gp.capturedArea >= gp.targetArea
+        ) {
+          this._pendingCompleteTimer = 0.5;
+        }
       });
 
       // Sync captured territory directly from grid cells
       gp.capturedArea = grid.calculateTerritoryAreaSqMeters();
+
+      if (this._pendingCompleteTimer !== null) {
+        this._pendingCompleteTimer -= dt;
+        if (this._pendingCompleteTimer <= 0) {
+          this._pendingCompleteTimer = null;
+          this.completeLevel(
+            `Captured ${gp.capturedArea.toFixed(1)} m² (Target: ${gp.targetArea.toFixed(1)} m²).`
+          );
+          return;
+        }
+      }
 
       // Compute eruption pressure from baseline + eruption surges
       const surgeRatio =
