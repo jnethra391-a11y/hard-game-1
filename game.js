@@ -602,6 +602,23 @@
       return cells * this.cellAreaSqMeters;
     }
 
+    calculateRegionTerritoryAreaSqMeters(zoneBounds) {
+      if (!zoneBounds) return this.calculateTerritoryAreaSqMeters();
+      const c0 = Math.max(0, zoneBounds.colMin);
+      const c1 = Math.min(this.cols - 1, zoneBounds.colMax);
+      const r0 = Math.max(0, zoneBounds.rowMin);
+      const r1 = Math.min(this.rows - 1, zoneBounds.rowMax);
+      let count = 0;
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
+          if (this.tiles[r][c].state === CELL_STATES.PLAYER_TERRITORY) {
+            count++;
+          }
+        }
+      }
+      return count * this.cellAreaSqMeters;
+    }
+
     calculateTerritoryRatio(targetAreaSqMeters, options = {}) {
       const area = this.calculateTerritoryAreaSqMeters(options);
       return Math.max(0, Math.min(1, area / Math.max(1e-6, targetAreaSqMeters)));
@@ -881,81 +898,104 @@
     {
       id: 2,
       code: "SEC-02",
-      name: "Twin Cone Basin",
+      name: "Twin Vent Basin",
       description:
-        "Two mineral hot springs separated by a fractured basalt ridge with opposing planimeter rigs.",
+        "Two separate geyser nodes divided by a fractured basalt ridge with shifting steam passes. Capture separate territory targets around both vents while managing Battery A drive, Battery B dashes, and gentle eruption warnings.",
       objective: {
-        targetAreaSqMeters: 110.0,
-        maxEruptionsAllowed: 6,
-        summary: "Capture 110.0 m² across both spring basins without exceeding 6 eruptions.",
+        targetAreaSqMeters: 95.0,
+        maxEruptionsAllowed: 7,
+        summary:
+          "Capture exact 95.0 m² total AND complete both node targets: West Vent (45.0 m²) & East Vent (50.0 m²).",
       },
+      nodeObjectives: [
+        {
+          id: "west-vent",
+          name: "West Vent Node",
+          geyserCol: 4,
+          geyserRow: 5,
+          zoneBounds: { colMin: 0, colMax: 7, rowMin: 0, rowMax: 10 },
+          targetAreaSqMeters: 45.0,
+          color: "#38bdf8",
+        },
+        {
+          id: "east-vent",
+          name: "East Vent Node",
+          geyserCol: 11,
+          geyserRow: 5,
+          zoneBounds: { colMin: 8, colMax: 15, rowMin: 0, rowMax: 10 },
+          targetAreaSqMeters: 50.0,
+          color: "#34d399",
+        },
+      ],
       gridConfig: {
         cols: 16,
         rows: 11,
         seed: 2089,
         patches: [
-          { shape: "ellipse", type: "pool", cx: 4, cy: 5, rx: 2.2, ry: 1.9 },
-          { shape: "ellipse", type: "pool", cx: 11, cy: 5, rx: 2.2, ry: 1.9 },
+          { shape: "ellipse", type: "pool", cx: 4, cy: 5, rx: 2.0, ry: 1.7 },
+          { shape: "ellipse", type: "pool", cx: 11, cy: 5, rx: 2.0, ry: 1.7 },
           { shape: "rect", type: "basalt", x1: 7, y1: 1, x2: 8, y2: 9 },
+          { shape: "ellipse", type: "thin", cx: 13, cy: 2, rx: 1.5, ry: 1.1 },
+          { shape: "ellipse", type: "thin", cx: 3, cy: 9, rx: 1.5, ry: 1.0 },
         ],
       },
-      batteryConfig: { initialA: 110, maxA: 120, normalStepCostA: 0, dashCostA: 2, regenRateA: 1.4, initialB: 90, maxB: 100, normalStepCostB: 0, dashCostB: 9, regenRateB: 3.2, lowThresholdPct: 25 },
-      dashConfig: { stepDuration: 0.055, batteryCost: 9, cooldownSeconds: 0.55, burstSteps: 3, defaultBattery: "B" },
+      batteryConfig: { initialA: 85, maxA: 100, normalStepCostA: 0.5, dashCostA: 3, regenRateA: 2.2, initialB: 75, maxB: 80, normalStepCostB: 0, dashCostB: 8, regenRateB: 3.0, lowThresholdPct: 25 },
+      dashConfig: { stepDuration: 0.055, batteryCost: 8, cooldownSeconds: 0.55, burstSteps: 3, defaultBattery: "B" },
       geyserLocations: [
-        { col: 4, row: 5, name: "West Cone", pressure: 1.1, phase: 0.5 },
-        { col: 11, row: 5, name: "East Cone", pressure: 1.15, phase: 3.1 },
+        { col: 4, row: 5, name: "West Vent", pressure: 0.95, phase: 0.4 },
+        { col: 11, row: 5, name: "East Vent", pressure: 1.05, phase: 2.8 },
       ],
       eruptionConfig: {
-        calmSeconds: 7.5,
-        buildingSeconds: 4.0,
-        warningSeconds: 3.5,
-        eruptionSeconds: 2.8,
-        recoverySeconds: 2.7,
-        cycleSeconds: 20.5,
-        basePressureKpa: 122,
-        peakPressureKpa: 215,
-        criticalThresholdKpa: 285,
+        calmSeconds: 9.0,
+        buildingSeconds: 5.0,
+        warningSeconds: 4.5,
+        eruptionSeconds: 2.2,
+        recoverySeconds: 3.3,
+        cycleSeconds: 24.0,
+        basePressureKpa: 95,
+        peakPressureKpa: 175,
+        criticalThresholdKpa: 280,
         blockedRoutes: [
           { col: 7, row: 3 },
-          { col: 7, row: 4 },
-          { col: 8, row: 6 },
+          { col: 7, row: 7 },
+          { col: 8, row: 3 },
           { col: 8, row: 7 },
         ],
       },
       hotSprings: [
-        { col: 4.1, row: 5.2, rx: 2.0, ry: 1.65, label: "West Spring" },
-        { col: 11.4, row: 5.3, rx: 2.0, ry: 1.6, label: "East Spring" },
+        { col: 4.1, row: 5.2, rx: 1.9, ry: 1.6, label: "West Spring" },
+        { col: 11.4, row: 5.3, rx: 1.9, ry: 1.55, label: "East Spring" },
       ],
       rocks: [
-        { col: 7.5, row: 1.4, scale: 1.15, rot: 0.2 },
-        { col: 7.6, row: 4.1, scale: 1.0, rot: 1.7 },
-        { col: 7.4, row: 7.4, scale: 1.05, rot: -0.9 },
+        { col: 7.5, row: 1.4, scale: 1.1, rot: 0.2 },
+        { col: 7.6, row: 4.2, scale: 0.95, rot: 1.7 },
+        { col: 7.4, row: 7.8, scale: 1.0, rot: -0.9 },
         { col: 14.3, row: 9.2, scale: 0.9, rot: 2.2 },
       ],
       vents: [
-        { col: 7, row: 2, intensity: 0.85 },
-        { col: 8, row: 8, intensity: 0.8 },
-        { col: 3, row: 8, intensity: 0.6 },
-        { col: 13, row: 2, intensity: 0.75 },
+        { col: 7, row: 2, intensity: 0.72 },
+        { col: 8, row: 8, intensity: 0.68 },
+        { col: 3, row: 8, intensity: 0.58 },
+        { col: 13, row: 2, intensity: 0.66 },
       ],
       rigs: [
-        { col: 2, row: 2, label: "RIG-A1", angle: 0.3, battery: "A" },
-        { col: 7, row: 5, label: "RIG-C1", angle: 1.2, battery: "A" },
-        { col: 13, row: 8, label: "RIG-B2", angle: -0.9, battery: "B" },
+        { col: 1, row: 4, label: "RIG-A1", angle: 0.2, battery: "A" },
+        { col: 7, row: 5, label: "RELAY-M", angle: 1.0, battery: "A" },
+        { col: 9, row: 5, label: "RIG-B2", angle: -0.9, battery: "B" },
       ],
       warnings: [
-        { col: 7, row: 3, severity: "amber", label: "STEAM" },
-        { col: 11, row: 4, severity: "red", label: "PRESSURE" },
+        { col: 7, row: 3, severity: "amber", label: "PASS-N" },
+        { col: 8, row: 7, severity: "amber", label: "PASS-S" },
       ],
       boundaries: [
         {
-          label: "West Sector",
+          label: "West Base",
           color: "#38bdf8",
           points: [
-            { col: 1.5, row: 2.5 },
-            { col: 6.5, row: 2.5 },
-            { col: 6.5, row: 7.5 },
-            { col: 2.5, row: 8.5 },
+            { col: 1, row: 2 },
+            { col: 3, row: 2 },
+            { col: 3, row: 4 },
+            { col: 1, row: 4 },
           ],
         },
       ],
@@ -1749,6 +1789,18 @@
       // Calculate initial captured territory directly from grid cells
       const capturedArea = grid.calculateTerritoryAreaSqMeters();
 
+      const nodeObjectives = (bp.nodeObjectives || []).map((n) => {
+        const nodeCaptured = grid.calculateRegionTerritoryAreaSqMeters(n.zoneBounds);
+        return {
+          ...n,
+          zoneBounds: { ...n.zoneBounds },
+          capturedArea: nodeCaptured,
+          remainingArea: Math.max(0, n.targetAreaSqMeters - nodeCaptured),
+          completed: Math.abs(nodeCaptured - n.targetAreaSqMeters) < 1e-4,
+        };
+      });
+      const completedNodesCount = nodeObjectives.filter((n) => n.completed).length;
+
       const rng = createSeededRng(bp.gridConfig.seed + 77);
       const steamClouds = Array.from({ length: 6 }, () => ({
         x: rng() * bp.gridConfig.cols * ENGINE_CONFIG.tileSize,
@@ -1777,12 +1829,15 @@
         rigs: bp.rigs.map((r) => ({ ...r })),
         warnings: bp.warnings.map((w) => ({ ...w })),
         boundaries,
+        nodeObjectives,
         steamClouds,
         gameplay: {
           elapsedSeconds: 0,
           capturedArea,
           targetArea: bp.objective.targetAreaSqMeters,
           remainingArea: Math.max(0, bp.objective.targetAreaSqMeters - capturedArea),
+          completedNodesCount,
+          totalNodesCount: nodeObjectives.length,
           captureAttempts: 0,
           validCaptures: 0,
           accuracyScoreSum: 0,
@@ -2440,7 +2495,7 @@
         }
 
         if (this.moveProgress >= 1) {
-          this._completeStep(grid, gp, onTraceAttempt);
+          this._completeStep(grid, gp, onTraceAttempt, levelState.nodeObjectives);
         }
       }
 
@@ -2579,7 +2634,7 @@
       return true;
     }
 
-    _completeStep(grid, gp, onTraceAttempt) {
+    _completeStep(grid, gp, onTraceAttempt, nodeObjectives = null) {
       const prevCol = this.col;
       const prevRow = this.row;
       this.col = this.toCol;
@@ -2638,7 +2693,8 @@
           grid,
           candidatePath,
           "anchored",
-          remainingAreaSqM
+          remainingAreaSqM,
+          nodeObjectives
         );
         this.activePath.length = 0;
         this._finalizeTraceEvaluation(grid, evaluation, onTraceAttempt);
@@ -2658,7 +2714,8 @@
           grid,
           closedCycle,
           "self-loop",
-          remainingAreaSqM
+          remainingAreaSqM,
+          nodeObjectives
         );
         this.activePath.length = 0;
         this._finalizeTraceEvaluation(grid, evaluation, onTraceAttempt);
@@ -2720,7 +2777,7 @@
      * grid cells and area in m² before any territory is modified.
      * Rejects traces that overshoot the exact remaining target area.
      */
-    validateAndEvaluateBoundary(grid, pathCells, mode = "anchored", remainingAreaSqMeters = Infinity) {
+    validateAndEvaluateBoundary(grid, pathCells, mode = "anchored", remainingAreaSqMeters = Infinity, nodeObjectives = null) {
       if (!pathCells || pathCells.length < 3) {
         return {
           valid: false,
@@ -2874,6 +2931,40 @@
       }
 
       const enclosedAreaSqMeters = capturedCells.length * grid.cellAreaSqMeters;
+
+      // Multi-node objective guard: prevent over-capturing one geyser node at the expense of another
+      if (nodeObjectives && nodeObjectives.length > 0) {
+        for (const node of nodeObjectives) {
+          const zb = node.zoneBounds;
+          if (!zb) continue;
+          let inNodeCount = 0;
+          for (const cell of capturedCells) {
+            if (
+              cell.col >= zb.colMin &&
+              cell.col <= zb.colMax &&
+              cell.row >= zb.rowMin &&
+              cell.row <= zb.rowMax
+            ) {
+              inNodeCount++;
+            }
+          }
+          const gainedInNode = inNodeCount * grid.cellAreaSqMeters;
+          const nodeCurrent = grid.calculateRegionTerritoryAreaSqMeters(zb);
+          const nodeRemaining = Math.max(0, node.targetAreaSqMeters - nodeCurrent);
+          if (gainedInNode > nodeRemaining + 1e-4) {
+            const overshootSqMeters = gainedInNode - nodeRemaining;
+            return {
+              valid: false,
+              reasonCode: `${node.name.split(" ")[0].toUpperCase()} OVER`,
+              reason: `${node.name} only needs ${nodeRemaining.toFixed(1)} m² more (enclosed ${gainedInNode.toFixed(1)} m², +${overshootSqMeters.toFixed(1)} m² over). Trace a smaller loop inside that node!`,
+              capturedCells: [],
+              interiorCellCount,
+              enclosedAreaSqMeters,
+              overshootSqMeters,
+            };
+          }
+        }
+      }
 
       // Exact target enforcement: disallow traces that exceed remaining target area
       if (enclosedAreaSqMeters > remainingAreaSqMeters + 1e-4) {
@@ -3029,6 +3120,7 @@
 
       this._drawTerrain(ctx, level.grid, ts, animTime);
       this._drawCellStates(ctx, level.grid, ts, animTime);
+      this._drawNodeObjectiveZones(ctx, level, ts, animTime);
       this._drawRoutePreWarnings(ctx, level, ts, animTime);
       this._drawHotSprings(ctx, level.hotSprings, ts, animTime);
 
@@ -3147,6 +3239,59 @@
         ctx.beginPath();
         ctx.ellipse(cx, cy, rx * (0.25 + ripple * 0.65), ry * (0.25 + ripple * 0.65), 0, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    _drawNodeObjectiveZones(ctx, level, ts, elapsed) {
+      const nodes = level.nodeObjectives;
+      if (!nodes || nodes.length === 0) return;
+
+      for (const node of nodes) {
+        const zb = node.zoneBounds;
+        if (!zb) continue;
+        const x = zb.colMin * ts;
+        const y = zb.rowMin * ts;
+        const w = (zb.colMax - zb.colMin + 1) * ts;
+        const h = (zb.rowMax - zb.rowMin + 1) * ts;
+        const color = node.completed ? "#34d399" : node.color || "#38bdf8";
+
+        ctx.save();
+        ctx.strokeStyle = color + (node.completed ? "aa" : "66");
+        ctx.lineWidth = node.completed ? 2.2 : 1.5;
+        ctx.setLineDash([7, 5]);
+        ctx.strokeRect(x + 3, y + 3, w - 6, h - 6);
+        ctx.setLineDash([]);
+
+        // Target halo around the geyser node center
+        const gx = (node.geyserCol + 0.5) * ts;
+        const gy = (node.geyserRow + 0.5) * ts;
+        const ringPulse = 0.5 + 0.5 * Math.sin(elapsed * 2.4 + node.geyserCol);
+        ctx.strokeStyle = node.completed
+          ? "rgba(52, 211, 153, 0.72)"
+          : `rgba(251, 191, 36, ${(0.3 + ringPulse * 0.3).toFixed(3)})`;
+        ctx.lineWidth = node.completed ? 2.4 : 1.6;
+        ctx.setLineDash(node.completed ? [] : [5, 4]);
+        ctx.beginPath();
+        ctx.arc(gx, gy, ts * 1.18, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Sector header badge
+        const statusTxt = node.completed
+          ? `${node.name}: ✓ ${node.targetAreaSqMeters.toFixed(1)} m²`
+          : `${node.name}: ${node.capturedArea.toFixed(1)} / ${node.targetAreaSqMeters.toFixed(1)} m²`;
+        ctx.font = "700 10px 'Cascadia Code', monospace";
+        const badgeW = ctx.measureText(statusTxt).width + 14;
+        ctx.fillStyle = "rgba(9, 14, 22, 0.85)";
+        ctx.fillRect(x + 8, y + 7, badgeW, 19);
+        ctx.strokeStyle = color + "99";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 8, y + 7, badgeW, 19);
+        ctx.fillStyle = node.completed ? "#6ee7b7" : "#e2e8f0";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(statusTxt, x + 15, y + 17);
         ctx.restore();
       }
     }
@@ -3962,12 +4107,15 @@
         resetViewBtn: document.getElementById("resetViewBtn"),
         levelIndexPill: document.getElementById("levelIndexPill"),
         hudLevelName: document.getElementById("hudLevelName"),
+        hudNodesStatus: document.getElementById("hudNodesStatus"),
         hudCapturedPct: document.getElementById("hudCapturedPct"),
         hudCapturedArea: document.getElementById("hudCapturedArea"),
         hudTargetArea: document.getElementById("hudTargetArea"),
         hudRemainingArea: document.getElementById("hudRemainingArea"),
         hudCaptureAccuracy: document.getElementById("hudCaptureAccuracy"),
         territoryBar: document.getElementById("territoryBar"),
+        nodeObjectivesBox: document.getElementById("nodeObjectivesBox"),
+        nodeObjectivesList: document.getElementById("nodeObjectivesList"),
         traceFeedbackBanner: document.getElementById("traceFeedbackBanner"),
         batteryAWidget: document.getElementById("batteryAWidget"),
         hudBatteryASrcTag: document.getElementById("hudBatteryASrcTag"),
@@ -4320,6 +4468,44 @@
       this.el.hudCaptureAccuracy.textContent = `${Math.round(gp.captureAccuracy)}%`;
       this.el.hudCapturedPct.textContent = `${pct}%`;
       this.el.territoryBar.style.width = `${pct}%`;
+
+      // Multi-node territory objectives (Level 2+: Twin Vent Basin, etc.)
+      const nodes = levelState.nodeObjectives || [];
+      if (this.el.hudNodesStatus) {
+        if (nodes.length > 0) {
+          this.el.hudNodesStatus.classList.remove("hidden");
+          const doneCount = nodes.filter((n) => n.completed).length;
+          this.el.hudNodesStatus.textContent = `Nodes ${doneCount}/${nodes.length}`;
+          this.el.hudNodesStatus.classList.toggle("all-done", doneCount === nodes.length);
+        } else {
+          this.el.hudNodesStatus.classList.add("hidden");
+        }
+      }
+      if (this.el.nodeObjectivesBox && this.el.nodeObjectivesList) {
+        if (nodes.length > 0) {
+          this.el.nodeObjectivesBox.classList.remove("hidden");
+          this.el.nodeObjectivesList.innerHTML = nodes
+            .map((n) => {
+              const nPct = Math.min(100, Math.round((n.capturedArea / Math.max(1, n.targetAreaSqMeters)) * 100));
+              const fillColor = n.completed ? "#34d399" : n.color || "#38bdf8";
+              return `
+                <li class="node-obj-item${n.completed ? " completed" : ""}">
+                  <div class="node-obj-top">
+                    <span>${n.completed ? "✓ " : ""}${n.name}</span>
+                    <span class="node-obj-stat">${n.capturedArea.toFixed(1)} / ${n.targetAreaSqMeters.toFixed(1)} m²</span>
+                  </div>
+                  <div class="node-obj-track">
+                    <div class="node-obj-fill" style="width: ${nPct}%; background: ${fillColor};"></div>
+                  </div>
+                </li>
+              `;
+            })
+            .join("");
+        } else {
+          this.el.nodeObjectivesBox.classList.add("hidden");
+          this.el.nodeObjectivesList.innerHTML = "";
+        }
+      }
 
       const bc = levelState.blueprint.batteryConfig;
       this._syncBatteryGauge(
@@ -4765,25 +4951,46 @@
     completeLevel(reason = "") {
       if (!this.stateManager.is(GAME_STATES.PLAYING)) return false;
       if (this.levelState) {
+        this._syncNodeObjectives(this.levelState);
         const gp = this.levelState.gameplay;
+        const nodes = this.levelState.nodeObjectives || [];
+        const incompleteNode = nodes.find((n) => !n.completed);
         const exactMet = Math.abs(gp.capturedArea - gp.targetArea) < 1e-4;
-        if (!exactMet) {
+        if (!exactMet || incompleteNode) {
           const remaining = Math.max(0, gp.targetArea - gp.capturedArea);
-          this.hud.showTraceFeedback(
-            `Exact target area (${gp.targetArea.toFixed(1)} m²) required — ${remaining.toFixed(1)} m² remaining.`,
-            "error"
-          );
+          const msg = incompleteNode
+            ? `${incompleteNode.name} objective incomplete (${incompleteNode.capturedArea.toFixed(1)} / ${incompleteNode.targetAreaSqMeters.toFixed(1)} m²).`
+            : `Exact target area (${gp.targetArea.toFixed(1)} m²) required — ${remaining.toFixed(1)} m² remaining.`;
+          this.hud.showTraceFeedback(msg, "error");
           this.audio.playPing(240);
           return false;
         }
+        const nodesSuffix =
+          nodes.length > 0 ? ` All ${nodes.length} geyser nodes secured.` : "";
         gp.outcomeReason =
           reason ||
-          `Exact target ${gp.targetArea.toFixed(1)} m² captured with ${Math.round(gp.captureAccuracy)}% accuracy.`;
+          `Exact target ${gp.targetArea.toFixed(1)} m² captured with ${Math.round(gp.captureAccuracy)}% accuracy.${nodesSuffix}`;
         this.hud.updateLiveGameplayHUD(this.levelState);
       }
       this.hud.clearTraceFeedback();
       this.audio.playPing(780);
       return this.stateManager.setState(GAME_STATES.LEVEL_COMPLETE);
+    }
+
+    _syncNodeObjectives(levelState) {
+      if (!levelState) return true;
+      const grid = levelState.grid;
+      const nodes = levelState.nodeObjectives || [];
+      let completedCount = 0;
+      for (const node of nodes) {
+        node.capturedArea = grid.calculateRegionTerritoryAreaSqMeters(node.zoneBounds);
+        node.remainingArea = Math.max(0, node.targetAreaSqMeters - node.capturedArea);
+        node.completed = Math.abs(node.capturedArea - node.targetAreaSqMeters) < 1e-4;
+        if (node.completed) completedCount++;
+      }
+      levelState.gameplay.completedNodesCount = completedCount;
+      levelState.gameplay.totalNodesCount = nodes.length;
+      return nodes.length === 0 || completedCount === nodes.length;
     }
 
     /**
@@ -5026,13 +5233,17 @@
 
       gp.capturedArea = grid.calculateTerritoryAreaSqMeters();
       gp.remainingArea = Math.max(0, gp.targetArea - gp.capturedArea);
+      const allNodesDone = this._syncNodeObjectives(this.levelState);
       gp.captureAttempts++;
 
       let attemptScore = 0;
       if (result.valid) {
         gp.validCaptures++;
         attemptScore = 100;
-      } else if (result.reasonCode && result.reasonCode.startsWith("OVER")) {
+      } else if (
+        result.reasonCode &&
+        (result.reasonCode.startsWith("OVER") || result.reasonCode.includes("OVER"))
+      ) {
         attemptScore = Math.max(
           0,
           (1 - result.overshootSqMeters / Math.max(grid.cellAreaSqMeters, gp.remainingArea)) * 60
@@ -5043,7 +5254,7 @@
       gp.captureAccuracy = gp.accuracyScoreSum / gp.captureAttempts;
 
       if (result.valid) {
-        if (Math.abs(gp.capturedArea - gp.targetArea) < 1e-4) {
+        if (Math.abs(gp.capturedArea - gp.targetArea) < 1e-4 && allNodesDone) {
           this.hud.showTraceFeedback(
             `Exact target achieved! ${gp.capturedArea.toFixed(1)} m² captured (${Math.round(gp.captureAccuracy)}% accuracy).`,
             "success"
@@ -5128,6 +5339,7 @@
       // Sync captured territory & remaining area directly from grid cells
       gp.capturedArea = grid.calculateTerritoryAreaSqMeters();
       gp.remainingArea = Math.max(0, gp.targetArea - gp.capturedArea);
+      this._syncNodeObjectives(this.levelState);
 
       if (this._pendingCompleteTimer !== null) {
         this._pendingCompleteTimer -= dt;
@@ -5140,13 +5352,16 @@
         }
       }
 
-      // Battery recharge: rapid recharge inside Safe zones, gentle trickle for Battery B when not dashing
+      // Battery recharge: rapid recharge inside Safe zones; gentle idle/normal trickle when not dashing
       const rigCellState = grid.getCellState(this.playerRig.col, this.playerRig.row);
       const inSafeZone = rigCellState === CELL_STATES.SAFE_ZONE;
       if (inSafeZone) {
         gp.batteryA = Math.min(gp.maxBatteryA, gp.batteryA + bc.regenRateA * 3.0 * dt);
         gp.batteryB = Math.min(gp.maxBatteryB, gp.batteryB + bc.regenRateB * 3.0 * dt);
       } else if (!this.playerRig.isCurrentStepDash) {
+        if (!this.playerRig.isMoving) {
+          gp.batteryA = Math.min(gp.maxBatteryA, gp.batteryA + bc.regenRateA * 0.45 * dt);
+        }
         gp.batteryB = Math.min(gp.maxBatteryB, gp.batteryB + bc.regenRateB * 0.35 * dt);
       }
 

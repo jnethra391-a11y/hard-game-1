@@ -51,6 +51,7 @@
       <div class="hud-widget hud-territory">
         <div class="hud-label-row">
           <span class="hud-label">Captured Territory</span>
+          <span class="hud-nodes-pill hidden" id="hudNodesStatus">Nodes 0/2</span>
           <span class="hud-subvalue" id="hudCapturedPct">0%</span>
         </div>
         <div class="hud-value-pair">
@@ -325,6 +326,10 @@
           <h3 id="levelTitle" class="level-title">Basin Loading...</h3>
           <p id="levelDescription" class="level-description"></p>
           <div class="objective-box" id="objectiveSummaryText">Target: 85.0 m²</div>
+          <div class="node-objectives-box hidden" id="nodeObjectivesBox">
+            <div class="node-obj-heading">Node Territory Objectives</div>
+            <ul class="node-obj-list" id="nodeObjectivesList"></ul>
+          </div>
           <dl class="metrics-grid" id="levelMetrics">
             <div class="metric">
               <dt>Grid Size</dt>
