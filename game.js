@@ -168,8 +168,97 @@
   }
 
   /* =========================================================================
-   * 3. Asset Manager & Audio System
+   * 3. Asset Manager, Audio System & Campaign Progress Persistence
    * ========================================================================= */
+  class ProgressManager {
+    constructor(totalLevels = 10, storageKey = "geyser_planimeter_progress_v1") {
+      this.totalLevels = totalLevels;
+      this.storageKey = storageKey;
+      this.unlockedLevel = 1;
+      this.completedLevels = [];
+      this.load();
+    }
+
+    load() {
+      this.unlockedLevel = 1;
+      this.completedLevels = [];
+      try {
+        const raw = window.localStorage ? window.localStorage.getItem(this.storageKey) : null;
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          const unlocked = Number(parsed.unlockedLevel);
+          if (Number.isFinite(unlocked)) {
+            this.unlockedLevel = Math.max(1, Math.min(this.totalLevels, Math.floor(unlocked)));
+          }
+          if (Array.isArray(parsed.completedLevels)) {
+            const cleanSet = new Set();
+            for (const id of parsed.completedLevels) {
+              const n = Math.floor(Number(id));
+              if (n >= 1 && n <= this.totalLevels) cleanSet.add(n);
+            }
+            this.completedLevels = Array.from(cleanSet).sort((a, b) => a - b);
+          }
+          // Ensure every level immediately following a completed level stays unlocked
+          for (const doneId of this.completedLevels) {
+            this.unlockedLevel = Math.max(
+              this.unlockedLevel,
+              Math.min(this.totalLevels, doneId + 1)
+            );
+          }
+        }
+      } catch (err) {
+        console.warn("Unable to read saved progress from localStorage:", err);
+      }
+    }
+
+    save() {
+      try {
+        if (!window.localStorage) return;
+        window.localStorage.setItem(
+          this.storageKey,
+          JSON.stringify({
+            unlockedLevel: this.unlockedLevel,
+            completedLevels: this.completedLevels,
+          })
+        );
+      } catch (err) {
+        console.warn("Unable to save progress to localStorage:", err);
+      }
+    }
+
+    isUnlocked(levelId) {
+      return levelId >= 1 && levelId <= this.unlockedLevel;
+    }
+
+    isCompleted(levelId) {
+      return this.completedLevels.includes(levelId);
+    }
+
+    markLevelCompleted(levelId) {
+      const n = Math.floor(Number(levelId));
+      if (n < 1 || n > this.totalLevels) return;
+      if (!this.completedLevels.includes(n)) {
+        this.completedLevels.push(n);
+        this.completedLevels.sort((a, b) => a - b);
+      }
+      if (n + 1 <= this.totalLevels && this.unlockedLevel < n + 1) {
+        this.unlockedLevel = n + 1;
+      }
+      this.save();
+    }
+
+    getResumeLevelIndex() {
+      return Math.max(0, Math.min(this.totalLevels - 1, this.unlockedLevel - 1));
+    }
+
+    resetProgress() {
+      this.unlockedLevel = 1;
+      this.completedLevels = [];
+      this.save();
+    }
+  }
+
   class AssetManager {
     constructor() {
       this.sprites = new Map();
@@ -4690,6 +4779,7 @@
         stateOverlayLayer: document.getElementById("stateOverlayLayer"),
         panelLoading: document.getElementById("panelLoading"),
         panelMainMenu: document.getElementById("panelMainMenu"),
+        panelInstructions: document.getElementById("panelInstructions"),
         panelLevelSelect: document.getElementById("panelLevelSelect"),
         panelReady: document.getElementById("panelReady"),
         panelPaused: document.getElementById("panelPaused"),
@@ -4697,8 +4787,22 @@
         panelFinalVictory: document.getElementById("panelFinalVictory"),
         panelGameOver: document.getElementById("panelGameOver"),
         levelCardsGrid: document.getElementById("levelCardsGrid"),
+        mainProgressSummary: document.getElementById("mainProgressSummary"),
         mainStartBtn: document.getElementById("mainStartBtn"),
         mainLevelsBtn: document.getElementById("mainLevelsBtn"),
+        mainInstructionsBtn: document.getElementById("mainInstructionsBtn"),
+        mainResetProgressBtn: document.getElementById("mainResetProgressBtn"),
+        mainResetConfirmBox: document.getElementById("mainResetConfirmBox"),
+        mainResetConfirmYesBtn: document.getElementById("mainResetConfirmYesBtn"),
+        mainResetConfirmCancelBtn: document.getElementById("mainResetConfirmCancelBtn"),
+        instructionsBackBtn: document.getElementById("instructionsBackBtn"),
+        instructionsPlayBtn: document.getElementById("instructionsPlayBtn"),
+        instructionsLevelsBtn: document.getElementById("instructionsLevelsBtn"),
+        levelSelectProgressPill: document.getElementById("levelSelectProgressPill"),
+        levelSelectResetBtn: document.getElementById("levelSelectResetBtn"),
+        levelSelectResetConfirmBox: document.getElementById("levelSelectResetConfirmBox"),
+        levelSelectResetYesBtn: document.getElementById("levelSelectResetYesBtn"),
+        levelSelectResetCancelBtn: document.getElementById("levelSelectResetCancelBtn"),
         levelSelectBackBtn: document.getElementById("levelSelectBackBtn"),
         readySectorPill: document.getElementById("readySectorPill"),
         readyLevelTitle: document.getElementById("readyLevelTitle"),
@@ -4780,12 +4884,64 @@
       });
       this.el.resetViewBtn.addEventListener("click", () => this.engine.resetCamera());
 
-      // Main menu overlay
-      this.el.mainStartBtn.addEventListener("click", () => this.engine.startLevel(0));
+      // Main menu overlay, Instructions & Reset Progress
+      this.el.mainStartBtn.addEventListener("click", () => this.engine.playFromMenu());
       this.el.mainLevelsBtn.addEventListener("click", () => this.engine.openLevelSelection());
+      if (this.el.mainInstructionsBtn) {
+        this.el.mainInstructionsBtn.addEventListener("click", () => this.showInstructions(true));
+      }
+      if (this.el.mainResetProgressBtn && this.el.mainResetConfirmBox) {
+        this.el.mainResetProgressBtn.addEventListener("click", () => {
+          this.el.mainResetConfirmBox.classList.remove("hidden");
+        });
+      }
+      if (this.el.mainResetConfirmYesBtn) {
+        this.el.mainResetConfirmYesBtn.addEventListener("click", () => {
+          this.engine.resetSavedProgress();
+          if (this.el.mainResetConfirmBox) {
+            this.el.mainResetConfirmBox.classList.add("hidden");
+          }
+        });
+      }
+      if (this.el.mainResetConfirmCancelBtn && this.el.mainResetConfirmBox) {
+        this.el.mainResetConfirmCancelBtn.addEventListener("click", () => {
+          this.el.mainResetConfirmBox.classList.add("hidden");
+        });
+      }
 
-      // Level selection overlay
+      // Instructions panel
+      if (this.el.instructionsBackBtn) {
+        this.el.instructionsBackBtn.addEventListener("click", () => this.showInstructions(false));
+      }
+      if (this.el.instructionsPlayBtn) {
+        this.el.instructionsPlayBtn.addEventListener("click", () => this.engine.playFromMenu());
+      }
+      if (this.el.instructionsLevelsBtn) {
+        this.el.instructionsLevelsBtn.addEventListener("click", () =>
+          this.engine.openLevelSelection()
+        );
+      }
+
+      // Level selection overlay & Reset Progress
       this.el.levelSelectBackBtn.addEventListener("click", () => this.engine.openMainMenu());
+      if (this.el.levelSelectResetBtn && this.el.levelSelectResetConfirmBox) {
+        this.el.levelSelectResetBtn.addEventListener("click", () => {
+          this.el.levelSelectResetConfirmBox.classList.remove("hidden");
+        });
+      }
+      if (this.el.levelSelectResetYesBtn) {
+        this.el.levelSelectResetYesBtn.addEventListener("click", () => {
+          this.engine.resetSavedProgress();
+          if (this.el.levelSelectResetConfirmBox) {
+            this.el.levelSelectResetConfirmBox.classList.add("hidden");
+          }
+        });
+      }
+      if (this.el.levelSelectResetCancelBtn && this.el.levelSelectResetConfirmBox) {
+        this.el.levelSelectResetCancelBtn.addEventListener("click", () => {
+          this.el.levelSelectResetConfirmBox.classList.add("hidden");
+        });
+      }
 
       // Ready overlay
       this.el.readyStartBtn.addEventListener("click", () =>
@@ -4852,22 +5008,70 @@
       }
     }
 
+    showInstructions(visible) {
+      if (!this.el.panelMainMenu || !this.el.panelInstructions) return;
+      if (visible) {
+        this.el.panelMainMenu.classList.add("hidden");
+        this.el.panelInstructions.classList.remove("hidden");
+      } else {
+        this.el.panelInstructions.classList.add("hidden");
+        this.el.panelMainMenu.classList.remove("hidden");
+      }
+    }
+
+    _syncProgressDisplays() {
+      const pm = this.engine.progress;
+      if (!pm) return;
+      const done = pm.completedLevels.length;
+      const total = pm.totalLevels;
+      const resumeLvl = pm.unlockedLevel;
+
+      if (this.el.mainProgressSummary) {
+        this.el.mainProgressSummary.innerHTML = `Progress: <strong>${done} / ${total}</strong> Completed &bull; Highest Unlocked: <strong>Level ${resumeLvl}</strong>`;
+      }
+      if (this.el.mainStartBtn) {
+        this.el.mainStartBtn.textContent =
+          resumeLvl > 1 ? `Play (Level ${resumeLvl})` : "Play (Level 1)";
+      }
+      if (this.el.levelSelectProgressPill) {
+        this.el.levelSelectProgressPill.textContent = `${pm.unlockedLevel} / ${total} UNLOCKED • ${done} DONE`;
+      }
+    }
+
     _renderLevelCards(levels, selectedIndex) {
+      this._syncProgressDisplays();
+      const pm = this.engine.progress;
       this.el.levelCardsGrid.innerHTML = "";
       levels.forEach((bp, idx) => {
+        const unlocked = pm ? pm.isUnlocked(bp.id) : bp.id === 1;
+        const completed = pm ? pm.isCompleted(bp.id) : false;
+        const statusCls = completed ? "completed" : unlocked ? "unlocked" : "locked";
+        const statusText = completed ? "✓ Completed" : unlocked ? "Unlocked" : "Locked";
+
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = `level-card${idx === selectedIndex ? " selected" : ""}`;
+        btn.disabled = !unlocked;
+        btn.setAttribute("aria-disabled", String(!unlocked));
+        btn.className = `level-card${idx === selectedIndex ? " selected" : ""}${
+          completed ? " completed" : !unlocked ? " locked" : ""
+        }`;
         btn.dataset.levelIndex = String(idx);
+        const actionLine = completed
+          ? "Replay Sector"
+          : unlocked
+          ? "Play Sector"
+          : `Complete Level ${bp.id - 1} to unlock`;
         btn.innerHTML = `
           <div class="level-card-top">
             <span class="pill">${bp.code}</span>
-            <span class="level-card-meta">${bp.gridConfig.cols}×${bp.gridConfig.rows} • ${bp.geyserLocations.length} Geysers</span>
+            <span class="status-pill ${statusCls}">${statusText}</span>
           </div>
           <div class="level-card-title">${bp.id}. ${bp.name}</div>
-          <div class="level-card-meta">Target: ${bp.objective.targetAreaSqMeters.toFixed(0)} m² | Bat: ${bp.batteryConfig.initialA}/${bp.batteryConfig.maxA} &amp; ${bp.batteryConfig.initialB}/${bp.batteryConfig.maxB} | ${bp.eruptionConfig.eruptionsDisabled ? "Tutorial (Calm)" : `Cycle: ${bp.eruptionConfig.cycleSeconds}s`}</div>
+          <div class="level-card-meta">Target: ${bp.objective.targetAreaSqMeters.toFixed(0)} m² &bull; ${bp.gridConfig.cols}×${bp.gridConfig.rows} &bull; ${actionLine}</div>
         `;
-        btn.addEventListener("click", () => this.engine.prepareLevel(idx));
+        if (unlocked) {
+          btn.addEventListener("click", () => this.engine.prepareLevel(idx));
+        }
         this.el.levelCardsGrid.appendChild(btn);
       });
     }
@@ -4902,6 +5106,7 @@
       const panels = [
         this.el.panelLoading,
         this.el.panelMainMenu,
+        this.el.panelInstructions,
         this.el.panelLevelSelect,
         this.el.panelReady,
         this.el.panelPaused,
@@ -4909,7 +5114,11 @@
         this.el.panelFinalVictory,
         this.el.panelGameOver,
       ];
-      panels.forEach((p) => p.classList.add("hidden"));
+      panels.forEach((p) => p && p.classList.add("hidden"));
+      if (this.el.mainResetConfirmBox) this.el.mainResetConfirmBox.classList.add("hidden");
+      if (this.el.levelSelectResetConfirmBox) {
+        this.el.levelSelectResetConfirmBox.classList.add("hidden");
+      }
 
       const showOverlay = state !== GAME_STATES.PLAYING;
       this.el.stateOverlayLayer.classList.toggle("inactive", !showOverlay);
@@ -4924,6 +5133,7 @@
       if (state === GAME_STATES.LOADING) {
         this.el.panelLoading.classList.remove("hidden");
       } else if (state === GAME_STATES.MAIN_MENU) {
+        this._syncProgressDisplays();
         this.el.panelMainMenu.classList.remove("hidden");
       } else if (state === GAME_STATES.LEVEL_SELECTION) {
         this._renderLevelCards(this.engine.levels.getAll(), index);
@@ -5273,6 +5483,7 @@
       this.assets = new AssetManager();
       this.audio = new AudioSystem();
       this.levels = new LevelRegistry(LEVEL_BLUEPRINTS);
+      this.progress = new ProgressManager(this.levels.getCount());
       this.camera = new CameraController();
       this.steam = new SteamSystem();
       this.eruptionSystem = new EruptionSystem();
@@ -5326,8 +5537,8 @@
         );
       });
 
-      // Instantiate Level 1 cleanly behind Loading -> Main Menu
-      this._resetGameplayState(0);
+      // Instantiate highest unlocked level cleanly behind Loading -> Main Menu
+      this._resetGameplayState(this.progress.getResumeLevelIndex());
       this.hud.syncStateUI(
         GAME_STATES.LOADING,
         this.levelState,
@@ -5449,6 +5660,21 @@
       return ok;
     }
 
+    playFromMenu() {
+      const idx = this.progress ? this.progress.getResumeLevelIndex() : 0;
+      this.startLevel(idx);
+    }
+
+    resetSavedProgress() {
+      if (this.progress) {
+        this.progress.resetProgress();
+      }
+      this._resetGameplayState(0);
+      this.hud._renderLevelCards(this.levels.getAll(), 0);
+      this.hud._syncProgressDisplays();
+      this.audio.playPing(360);
+    }
+
     openMainMenu() {
       this.stateManager.setState(GAME_STATES.MAIN_MENU);
     }
@@ -5458,18 +5684,30 @@
     }
 
     prepareLevel(index) {
+      const bp = this.levels.getByIndex(index);
+      if (this.progress && !this.progress.isUnlocked(bp.id)) {
+        this.audio.playPing(220);
+        return false;
+      }
       this._resetGameplayState(index);
       this.stateManager.setState(GAME_STATES.READY, { levelIndex: this.currentLevelIndex });
       this.audio.playPing(560);
+      return true;
     }
 
     /**
      * Starts a level (resets all gameplay variables and enters Playing).
      */
     startLevel(index = this.currentLevelIndex) {
+      const bp = this.levels.getByIndex(index);
+      if (this.progress && !this.progress.isUnlocked(bp.id)) {
+        this.audio.playPing(220);
+        return false;
+      }
       this._resetGameplayState(index);
       this.stateManager.setState(GAME_STATES.PLAYING, { levelIndex: this.currentLevelIndex });
       this.audio.playPing(660);
+      return true;
     }
 
     /**
@@ -5528,6 +5766,9 @@
         this.hud.updateLiveGameplayHUD(this.levelState);
       }
       this.hud.clearTraceFeedback();
+      if (this.levelState && this.progress) {
+        this.progress.markLevelCompleted(this.levelState.blueprint.id);
+      }
       if (this.levelState && this.levelState.blueprint.id === 10) {
         this._startVictoryCelebration();
         this.audio.playVictoryFanfare();
@@ -6085,6 +6326,7 @@
     window.CELL_STATES = CELL_STATES;
     window.TerritoryGrid = TerritoryGrid;
     window.PlanimeterRigController = PlanimeterRigController;
+    window.ProgressManager = ProgressManager;
     window.CARDINAL_DIRS = CARDINAL_DIRS;
     engine.init();
   });

@@ -231,9 +231,62 @@
             <p class="overlay-desc">
               Survey volatile geothermal basins, balance dual battery reserves, and enclose territory loops around active geyser vents before eruption pressure spikes.
             </p>
+            <div class="menu-progress-strip" id="mainProgressSummary">
+              Progress: <strong>0 / 10</strong> Completed &bull; Highest Unlocked: <strong>Level 1</strong>
+            </div>
             <div class="overlay-actions">
-              <button id="mainStartBtn" class="btn-primary" type="button">Quick Deploy (Level 1)</button>
-              <button id="mainLevelsBtn" class="btn-secondary-lg" type="button">Select Sector (1–10)</button>
+              <button id="mainStartBtn" class="btn-primary" type="button">Play (Level 1)</button>
+              <button id="mainLevelsBtn" class="btn-secondary-lg" type="button">Level Selection (1–10)</button>
+              <button id="mainInstructionsBtn" class="btn-secondary-lg" type="button">Instructions</button>
+              <button id="mainResetProgressBtn" class="btn-danger-outline" type="button">Reset Progress</button>
+            </div>
+            <div class="reset-confirm-box hidden" id="mainResetConfirmBox">
+              <span>Reset all saved level unlocks and completions back to Level 1?</span>
+              <div class="reset-confirm-actions">
+                <button id="mainResetConfirmYesBtn" class="btn-danger-sm" type="button">Yes, Reset</button>
+                <button id="mainResetConfirmCancelBtn" class="btn-secondary" type="button">Cancel</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2B. Instructions Screen -->
+          <div class="overlay-card overlay-wide hidden" id="panelInstructions">
+            <div class="overlay-header-row">
+              <div>
+                <span class="pill">FIELD MANUAL</span>
+                <h2>How to Play Geyser Planimeter</h2>
+              </div>
+              <button id="instructionsBackBtn" class="btn-secondary" type="button">Back to Menu</button>
+            </div>
+            <div class="instructions-grid">
+              <section class="inst-block">
+                <h3>1. Navigation &amp; Movement</h3>
+                <p>Move your Vent-Steam Planimeter Rig cell-by-cell using <kbd>WASD</kbd>, <kbd>Arrow Keys</kbd>, clicking destination tiles on the canvas, or using the on-screen 4-way D-pad.</p>
+              </section>
+              <section class="inst-block">
+                <h3>2. Boundary Wheel Tracing</h3>
+                <p>Roll off your cyan <strong>Player Territory</strong> or green <strong>Safe Zones</strong> onto unclaimed cells to lay a golden trace line. Return to your territory or close a 4+ step self-loop to capture the enclosed cells.</p>
+              </section>
+              <section class="inst-block">
+                <h3>3. Exact Territory Targets</h3>
+                <p>Each grid cell equals <code>2.5 m²</code>. Levels require capturing an <strong>exact total area</strong> and, from Level 2 onward, satisfying every individual geyser node objective without overshooting.</p>
+              </section>
+              <section class="inst-block">
+                <h3>4. Dual-Battery &amp; High-Speed Dash</h3>
+                <p><strong>Battery A</strong> powers sustained rig travel on later levels; <strong>Battery B</strong> fuels <kbd>Shift</kbd>/<kbd>Space</kbd> speed dash bursts (with optional source switching). Rest on green <strong>Safe Zone</strong> pads to recharge both reserves.</p>
+              </section>
+              <section class="inst-block">
+                <h3>5. Eruption Pressure &amp; Obstacles</h3>
+                <p>Monitor the 5-phase eruption cycle (<em>Calm &rarr; Building &rarr; Warning &rarr; Active &rarr; Recovery</em>). Steer clear of yellow warning timers before routes temporarily seal with steam.</p>
+              </section>
+              <section class="inst-block">
+                <h3>6. Campaign Progression</h3>
+                <p>Start with <strong>Level 1: Calm Basin</strong> unlocked. Complete each sector to permanently unlock the next level (1–10) in browser storage, and replay any unlocked sector anytime.</p>
+              </section>
+            </div>
+            <div class="overlay-actions">
+              <button id="instructionsPlayBtn" class="btn-primary" type="button">Play Current Sector</button>
+              <button id="instructionsLevelsBtn" class="btn-secondary-lg" type="button">View All 10 Levels</button>
             </div>
           </div>
 
@@ -241,10 +294,20 @@
           <div class="overlay-card overlay-wide hidden" id="panelLevelSelect">
             <div class="overlay-header-row">
               <div>
-                <span class="pill">10 SECTORS</span>
+                <span class="pill" id="levelSelectProgressPill">1 / 10 UNLOCKED</span>
                 <h2>Basin Sector Selection</h2>
               </div>
-              <button id="levelSelectBackBtn" class="btn-secondary" type="button">Back to Menu</button>
+              <div class="overlay-header-actions">
+                <button id="levelSelectResetBtn" class="btn-danger-outline" type="button">Reset Progress</button>
+                <button id="levelSelectBackBtn" class="btn-secondary" type="button">Back to Menu</button>
+              </div>
+            </div>
+            <div class="reset-confirm-box hidden" id="levelSelectResetConfirmBox">
+              <span>Reset saved campaign progress back to Level 1?</span>
+              <div class="reset-confirm-actions">
+                <button id="levelSelectResetYesBtn" class="btn-danger-sm" type="button">Yes, Reset</button>
+                <button id="levelSelectResetCancelBtn" class="btn-secondary" type="button">Cancel</button>
+              </div>
             </div>
             <div class="level-grid" id="levelCardsGrid"></div>
           </div>
