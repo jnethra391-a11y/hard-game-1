@@ -66,9 +66,10 @@
         </div>
       </div>
 
-      <div class="hud-widget hud-battery" id="batteryAWidget">
+      <div class="hud-widget hud-battery selectable" id="batteryAWidget" title="Click to select Battery A for Dash">
         <div class="hud-label-row">
           <span class="hud-label">Battery A <small class="hud-role">(Drive)</small></span>
+          <span class="dash-src-tag hidden" id="hudBatteryASrcTag">DASH SRC</span>
           <span class="battery-badge hidden" id="hudBatteryAAlert">LOW</span>
         </div>
         <div class="hud-value-pair">
@@ -80,9 +81,10 @@
         </div>
       </div>
 
-      <div class="hud-widget hud-battery" id="batteryBWidget">
+      <div class="hud-widget hud-battery selectable dash-selected" id="batteryBWidget" title="Click to select Battery B for Dash">
         <div class="hud-label-row">
           <span class="hud-label">Battery B <small class="hud-role">(Dash)</small></span>
+          <span class="dash-src-tag" id="hudBatteryBSrcTag">DASH SRC</span>
           <span class="battery-badge hidden" id="hudBatteryBAlert">LOW</span>
         </div>
         <div class="hud-value-pair">
@@ -142,13 +144,21 @@
           <span>Drag: Pan</span>
         </div>
 
-        <!-- Mouse 4-Direction Control Pad + Dash Toggle for Planimeter Rig -->
+        <!-- Mouse 4-Direction Control Pad + Dash Controls for Planimeter Rig -->
         <div class="rig-controls-dock hidden" id="rigDpad" aria-label="Planimeter Rig Directional Controls">
-          <button id="dashModeBtn" class="btn-dash-mode" type="button" aria-pressed="false" title="Toggle High-Speed Dash Mode (Shift)">Mode: Normal</button>
+          <button id="dashActionBtn" class="btn-dash-action" type="button" title="Trigger High-Speed Dash (Shift / Configurable Key)">
+            <span id="dashActionLabel">DASH &#9889; READY</span>
+            <span class="dash-cd-fill" id="dashCooldownBar" style="width: 100%;"></span>
+          </button>
+          <div class="dash-mini-row">
+            <button id="dashModeBtn" class="btn-dash-mode" type="button" aria-pressed="false" title="Toggle High-Speed Dash Mode (Shift)">Mode: Normal</button>
+            <button id="dashSourceBtn" class="btn-dash-mode" type="button" title="Select which battery powers Dash">Bat B</button>
+            <button id="dashKeyBtn" class="btn-dash-mode" type="button" title="Cycle configurable Dash hotkey">Key: Space</button>
+          </div>
           <div class="rig-dpad">
             <button id="dpadUpBtn" class="dpad-btn dpad-up" type="button" title="Move North (W / Up)" aria-label="Move North">&#9650;</button>
             <button id="dpadLeftBtn" class="dpad-btn dpad-left" type="button" title="Move West (A / Left)" aria-label="Move West">&#9664;</button>
-            <button id="dpadDashBtn" class="dpad-btn dpad-dash" type="button" title="High-Speed Dash Burst (Space)" aria-label="Dash Burst">&#9889;</button>
+            <button id="dpadDashBtn" class="dpad-btn dpad-dash" type="button" title="High-Speed Dash Burst" aria-label="Dash Burst">&#9889;</button>
             <button id="dpadRightBtn" class="dpad-btn dpad-right" type="button" title="Move East (D / Right)" aria-label="Move East">&#9654;</button>
             <button id="dpadDownBtn" class="dpad-btn dpad-down" type="button" title="Move South (S / Down)" aria-label="Move South">&#9660;</button>
           </div>
